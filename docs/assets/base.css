@@ -159,7 +159,7 @@ input[type="date"].entrada { color-scheme: dark; }
 .janela > header h2 { font-size: 1.1875rem; }
 .janela .fechar { flex: none; width: 36px; height: 36px; border-radius: 50%; border: 0; background: var(--vidro-2); color: var(--suave); font-size: 1.35rem; line-height: 1; }
 .janela .fechar:hover { background: var(--vidro-3); color: var(--tinta); }
-.janela .miolo { overflow-y: auto; padding: 6px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; overscroll-behavior: contain; }
+.janela .miolo { overflow-y: auto; padding: 6px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; grid-auto-rows: max-content; gap: 14px; overscroll-behavior: contain; } /* max-content: o palco do Nuvi não é espremido quando a lista é longa */
 @media (min-width: 700px) { .fundo-folha { align-items: center; } .janela { border-radius: 28px; box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 40px 100px -20px rgb(0 0 0 / .8); } .janela::before { display: none; } .janela > header { padding-top: 18px; } }
 @keyframes surgir { from { opacity: 0; } }
 @keyframes subir { from { transform: translateY(40px); opacity: .5; } }
