@@ -1049,7 +1049,7 @@
       '<span class="duelo-x" aria-hidden="true">vs</span><div class="duelo-lado"><div class="nuvi-duelo" id="ch-eu"></div><b>' + (sessao.perfil ? esc(sessao.perfil.apelido) : "Seu Nuvi") + "</b><small>você</small></div></div>" +
       '<p class="fala-chefe">“' + esc(ch.fala) + "” <small>" + esc(ch.jeito) + "</small></p>" +
       '<h3>Para vencer</h3><ul class="requisitos">' +
-      linha(seqOk, ch.sequencia + (ch.sequencia === 1 ? " dia de uso" : " dias seguidos"), seqOk ? "Você já fez " + (c.melhor_sequencia || 0) + " seguidos." : "Sua melhor sequência: " + (c.melhor_sequencia || 0) + ". Falta" + (falta.sequencia === 1 ? " 1 dia." : "m " + falta.sequencia + " dias.")) +
+      linha(seqOk, ch.sequencia + (ch.sequencia === 1 ? " dia de uso" : " dias seguidos"), seqOk ? "Você já fez " + (c.melhor_sequencia || 0) + ((c.melhor_sequencia || 0) === 1 ? " dia." : " dias seguidos.") : "Sua melhor sequência: " + (c.melhor_sequencia || 0) + ". Falta" + (falta.sequencia === 1 ? " 1 dia." : "m " + falta.sequencia + " dias.")) +
       ch.medalhas.map((id) => { const m = N.medalha(id); return linha(tem.has(id), "Medalha " + esc(m.nome), tem.has(id) ? "Você já tem." : esc(m.como) + " " + esc(m.dica)); }).join("") + "</ul>" +
       '<p class="premio-chefe">Prêmio: <b>' + esc(ch.premioNome) + "</b> para o seu Nuvi.</p>" +
       (venceu ? '<p class="ok-texto">Você já venceu este chefão.</p>' : trancado ? '<p class="suave">Vença ' + esc(N.chefe(n - 1).apelido) + " primeiro para liberar este desafio.</p>"
