@@ -73,8 +73,13 @@
     return ios && !noIcone && location.protocol === "https:";
   }
 
+  /* aberta por /admin/: mostra a porta mesmo para quem já tem um Nuvi neste aparelho */
+  const soPainel = () => location.hash === "#painel" || !!window.NUVI_SO_PAINEL;
+
   function porta(mensagem) {
     N.folha.fechar(true);
+    let aviso = "";
+    try { aviso = sessionStorage.getItem("nuvi_porta_aviso") || ""; sessionStorage.removeItem("nuvi_porta_aviso"); } catch (e) { /* ok */ }
     const convite = (location.hash.match(/convite=([A-Za-z0-9-]+)/) || [])[1] || "";
     document.body.dataset.clima = "nublado";
     document.body.dataset.tema = "";
@@ -84,10 +89,10 @@
       '<div class="cartao-porta"><h1>Entrar no Nuvi</h1>' +
       '<p class="suave" id="porta-texto">' + (convite ? (noIphoneForaDoIcone() ? "Seu convite chegou. Leia o aviso abaixo antes de entrar." : "Seu convite já está preenchido. É só entrar.") : "Digite a palavra-chave que você recebeu.") + "</p>" +
       '<form id="form-porta" novalidate><label class="campo" for="palavra"><span>Palavra-chave</span>' +
-      '<input class="entrada" id="palavra" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="60" value="' + esc(convite) + '"></label>' +
-      '<p class="erro-campo" id="erro-porta" role="alert">' + esc(mensagem || "") + "</p>" +
+      '<input class="entrada" id="palavra" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="120" value="' + esc(convite) + '"></label>' +
+      '<p class="erro-campo" id="erro-porta" role="alert">' + esc(mensagem || aviso) + "</p>" +
       '<button class="botao largo" type="submit" data-som="nao">Entrar</button></form>' +
-      (N.api.modo === "demo" ? '<p class="dica">Demonstração: a palavra é <b>' + esc(N.cfg.demoAcesso) + "</b></p>" : "") +
+      (soPainel() && token ? '<button type="button" class="elo" id="voltar-nuvi">Voltar ao meu Nuvi</button>' : "") +
       // No iPhone o ícone da tela inicial guarda dados separados do Safari: avisar antes de entrar.
       (noIphoneForaDoIcone() ? '<p class="dica">No iPhone? Antes de entrar, abra no Safari, toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>. Depois abra pelo ícone e digite ' +
         (convite ? "o código <b>" + esc(convite) + "</b>" : "a sua palavra") + ". Assim seus dados não se perdem.</p>" : "") +
@@ -106,6 +111,7 @@
     campo.addEventListener("input", () => { tampar(); N.som.tocar("tecla", campo.value.length % 8); });
     campo.addEventListener("blur", () => { if (tampando) { n.parar("tampar"); n.humor("feliz"); tampando = false; } });
     const destampar = () => { clearTimeout(espiada); if (tampando) { n.parar("tampar"); tampando = false; } };
+    if ($("#voltar-nuvi")) $("#voltar-nuvi").onclick = () => N.ir("inicio");
     $("#form-porta").onsubmit = async (e) => {
       e.preventDefault();
       const palavra = $("#palavra").value.trim();
@@ -114,9 +120,18 @@
       b.disabled = true;
       N.som.tocar("toque");
       try {
-        const r = await N.api.entrar(palavra);
+        // quem já tem um Nuvi aqui e veio abrir o painel não cria uma segunda conta
+        const r = soPainel() && token ? { ok: false, motivo: "errada" } : await N.api.entrar(palavra);
         if (!r.ok) {
-          $("#erro-porta").textContent = r.motivo === "espera"
+          // uma porta só: a palavra do administrador, digitada no mesmo campo, abre o painel
+          const painel = await N.api.adminEntrar(palavra);
+          if (painel.ok) {
+            try { sessionStorage.setItem("nuvi_admin", painel.token); } catch (e) { /* ok */ }
+            destampar(); n.humor("animado"); n.reagir("comemorar"); N.som.tocar("sucesso");
+            setTimeout(() => N.ir("painel"), 700);
+            return;
+          }
+          $("#erro-porta").textContent = r.motivo === "espera" || (soPainel() && token && painel.motivo === "espera")
             ? "Muitas tentativas. Espere 15 minutos e tente de novo."
             : "Palavra-chave não reconhecida. Confira no WhatsApp e tente de novo.";
           destampar();
@@ -1460,7 +1475,7 @@
     espera = setTimeout(() => { if ($("#grafico")) grafico($("#grafico")); }, 200);
   });
 
-  if (!token) porta();
+  if (!token || soPainel()) porta();
   else {
     if (dados && dados.configurado) principal(); else boasVindas();
     revalidar();

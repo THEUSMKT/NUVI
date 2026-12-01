@@ -246,7 +246,7 @@ begin
   if length(p_admin) < 12 then raise exception 'A palavra do administrador precisa de pelo menos 12 caracteres'; end if;
   if lower(trim(p_acesso)) = lower(trim(p_admin)) then raise exception 'As duas palavras precisam ser diferentes'; end if;
   perform nuvi.guardar('hash_acesso', to_jsonb(extensions.crypt(lower(trim(p_acesso)), extensions.gen_salt('bf', 10))));
-  perform nuvi.guardar('hash_admin',  to_jsonb(extensions.crypt(p_admin, extensions.gen_salt('bf', 10))));
+  perform nuvi.guardar('hash_admin',  to_jsonb(extensions.crypt(lower(trim(p_admin)), extensions.gen_salt('bf', 10))));
   delete from nuvi.admin_sessoes;
   return 'Palavras-chave salvas.';
 end $$;
@@ -815,7 +815,7 @@ begin
     return jsonb_build_object('ok', false, 'motivo', 'espera');
   end if;
   if v_hash is null or length(coalesce(p_palavra, '')) > 120
-     or extensions.crypt(coalesce(p_palavra, ''), v_hash) <> v_hash then
+     or extensions.crypt(lower(trim(coalesce(p_palavra, ''))), v_hash) <> v_hash then
     perform nuvi.anotar_tentativa('admin');
     return jsonb_build_object('ok', false, 'motivo', 'errada');
   end if;

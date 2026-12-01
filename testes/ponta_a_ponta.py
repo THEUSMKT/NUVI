@@ -33,9 +33,12 @@ async def main():
         ok(await lp.locator("#faixa-demo").is_hidden(), "com banco ligado, não mostra faixa de demonstração")
 
         adm = await pagina("painel", 1280, 900)
-        await adm.goto(BASE + "admin/"); await adm.fill("#p", "errada-mesmo"); await adm.click("#f button"); await adm.wait_for_timeout(500)
-        ok("incorreta" in await adm.inner_text("#e"), "painel recusa palavra errada")
-        await adm.fill("#p", "painel-de-teste-2026"); await adm.click("#f button"); await adm.wait_for_selector("#f-cod")
+        await adm.goto(BASE + "admin/"); await adm.wait_for_selector("#form-porta")
+        ok(adm.url.endswith("app/#painel"), "painel sem acesso mostra só a porta do Nuvi")
+        await adm.fill("#palavra", "errada-mesmo"); await adm.click("#form-porta button"); await adm.wait_for_timeout(700)
+        ok("não reconhecida" in await adm.inner_text("#erro-porta"), "porta recusa palavra errada")
+        await adm.fill("#palavra", "PAINEL-DE-TESTE-2026"); await adm.click("#form-porta button"); await adm.wait_for_selector("#f-cod", timeout=6000)
+        ok(adm.url.endswith("/admin/"), "a palavra do administrador, na mesma porta, abre o painel (maiúscula ou não)")
         await adm.click("#f-cod button"); await adm.wait_for_selector("[data-msg]"); await adm.click("[data-msg]"); await adm.wait_for_timeout(300)
         msg = await adm.evaluate("navigator.clipboard.readText()")
         convite = msg.split("#convite=")[1].split()[0]
@@ -45,6 +48,12 @@ async def main():
         await app.goto(BASE + "app/#convite=" + convite); await app.click("#form-porta button"); await app.wait_for_selector("#nome", timeout=5000)
         await app.fill("#nome", "Bia"); await app.click("#seguir"); await app.type("#saldo", "120000"); await app.click("#seguir")
         await app.type("#r-valor", "250000"); await app.click("#seguir"); await app.click("#seguir"); await app.wait_for_selector("#gastei")
+        await app.goto(BASE + "admin/"); await app.wait_for_selector("#voltar-nuvi")
+        antes = (await adm.evaluate("window.Nuvi.api.adminResumo(sessionStorage.getItem('nuvi_admin'), 14)"))["total_pessoas"]
+        await app.fill("#palavra", "nuvem"); await app.click("#form-porta button"); await app.wait_for_timeout(700)
+        depois = (await adm.evaluate("window.Nuvi.api.adminResumo(sessionStorage.getItem('nuvi_admin'), 14)"))["total_pessoas"]
+        ok(antes == depois, "quem já tem um Nuvi e abre a porta do painel não cria segunda conta")
+        await app.click("#voltar-nuvi"); await app.wait_for_selector("#gastei")
         await app.click("#gastei"); await app.click('[data-t="7"]'); await app.click('[data-t="00"]'); await app.click("#anotar"); await app.wait_for_timeout(300)
         await app.click("#comprar"); await app.type("#p-v", "5000"); await app.click("#p-ver"); await app.click(".janela .fechar")
         await app.click('[data-aba="mais"]'); await app.click("#x-opiniao"); await app.click('[data-nota="2"]'); await app.fill("#op", "Quero aviso antes de vencer"); await app.click("#op-ok"); await app.wait_for_timeout(600)
@@ -173,7 +182,7 @@ async def main():
         ok(r2["comunidade"]["perfis"] == 2 and r2["comunidade"]["chefes"] == {}, "apagar tudo leva perfil e vitórias junto")
 
         await adm.click("#sair"); await adm.wait_for_timeout(700)
-        ok(await adm.locator("#p").count() == 1, "sair do painel")
+        ok(await adm.locator("#palavra").count() == 1 and await adm.locator("#f-cod").count() == 0, "sair do painel volta para a porta")
         await b.close()
     esperados = [e for e in erros if "falha de teste proposital" not in e]
     print("ERROS DE PÁGINA:", esperados or "nenhum")

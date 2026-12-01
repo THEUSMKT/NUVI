@@ -146,4 +146,10 @@
       setTimeout(() => { try { if (!aberta && naFolha()) history.back(); } catch (e) { /* ok */ } }, 0);
     }
   };
+
+  /* troca de página (a prévia, que junta tudo num arquivo, usa a própria) */
+  N.ir = (destino) => {
+    if (window.NUVI_IR) return window.NUVI_IR(destino);
+    location.replace({ painel: "../admin/", porta: "../app/#painel", inicio: "../app/" }[destino]);
+  };
 })();

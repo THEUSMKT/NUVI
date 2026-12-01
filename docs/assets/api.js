@@ -42,7 +42,7 @@
   const vazio = () => ({
     pessoas: [], eventos: [], funil: [], pedidos: [], erros: [], opinioes: [], codigos: [], admin: "", exemplo: false,
     habitos: {}, medalhas: [], perfis: [], barrados: [], fundadores: [], vitorias: [],
-    ajustes: { palavra: N.cfg.demoAcesso, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "", semana_inicio: null }
+    ajustes: { palavra: null, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "", semana_inicio: null }
   });
   const ler = () => Object.assign(vazio(), N.guarda.ler(CHAVE, null) || {});
   const gravar = (b) => N.guarda.por(CHAVE, b);
@@ -252,7 +252,7 @@
     entrar: (palavra) => mexer((b) => {
       const p = String(palavra || "").trim();
       const convite = b.codigos.find((c) => c.tipo === "convite" && !c.usado && c.c === p.toUpperCase());
-      if (!convite && p.toLowerCase() !== b.ajustes.palavra) return { ok: false, motivo: "errada" };
+      if (!convite && p.toLowerCase() !== String(b.ajustes.palavra || N.cfg.demoAcesso).toLowerCase()) return { ok: false, motivo: "errada" };
       const nova = { id: N.id(), token: N.id(), criada: Date.now(), premium_ate: null };
       b.pessoas.push(nova);
       if (convite) convite.usado = true;   // não guarda quem usou
@@ -311,7 +311,7 @@
       return { ok: !!p };
     }),
     adminEntrar: (palavra) => mexer((b) => {
-      if (palavra !== N.cfg.demoAdmin) return { ok: false, motivo: "errada" };
+      if (String(palavra || "").trim().toLowerCase() !== String(N.cfg.demoAdmin).toLowerCase()) return { ok: false, motivo: "errada" };
       b.admin = N.id();
       return { ok: true, token: b.admin };
     }),

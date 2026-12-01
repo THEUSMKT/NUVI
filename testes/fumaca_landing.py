@@ -14,10 +14,9 @@ async def main():
             pg.on("response", lambda r: r.status >= 400 and erros.append(f"{r.status} {r.url}"))
             await pg.goto(BASE); await pg.wait_for_timeout(600)
             await pg.screenshot(path=T + f"lp-{nome}.png")
-            await pg.eval_on_selector("#exemplo", "(e)=>{e.value=700; e.dispatchEvent(new Event('input'))}")
-            await pg.wait_for_timeout(900)
-            await pg.screenshot(path=T + f"lp-{nome}-slide.png")
-            await pg.click("#comecar"); 
+            await pg.screenshot(path=T + f"lp-{nome}-toda.png", full_page=True)
+            assert await pg.locator('a[href*="app"]').count() == 0, "a página do anúncio não leva ao sisteminha"
+            await pg.click("#comecar")
             if nome == "cel":
                 print("sem aceite:", await pg.inner_text("#erro-aceite"))
             await pg.check("#aceite"); await pg.click("#comecar"); await pg.wait_for_timeout(300)

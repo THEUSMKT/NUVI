@@ -6,9 +6,9 @@ A previsão do tempo do seu dinheiro: um mini-app que calcula quanto dá para ga
 
 | Pasta | Conteúdo |
 |---|---|
-| `docs/` | O site pronto: página do anúncio, app (`docs/app/`), painel (`docs/admin/`) e aviso de privacidade |
+| `docs/` | O site pronto: página do anúncio (raiz), app (`docs/app/`), painel (`docs/admin/`) e aviso de privacidade |
 | `banco/schema.sql` | Banco de dados no Supabase (rodar uma vez, num projeto novo) |
-| `ferramentas/` | Scripts que geram os ícones, a fonte, o recorte do mascote e a prévia em um arquivo só |
+| `ferramentas/` | Scripts que geram os ícones, a fonte, o recorte do mascote e as prévias (anúncio e sistema, separados) |
 | `testes/` | Testes do motor, do banco, das telas e do fluxo completo |
 
 ## Ver no computador
@@ -17,12 +17,14 @@ A previsão do tempo do seu dinheiro: um mini-app que calcula quanto dá para ga
 python3 -m http.server 8765 -d docs
 ```
 
-Abra `http://localhost:8765`. Com `docs/config.js` sem os dados do Supabase, o site roda em **modo demonstração**: nada sai do aparelho. A palavra do app é `nuvem` e a do painel é `tempestade-demo`. Essas duas valem só na demonstração.
+Abra `http://localhost:8765`. Com `docs/config.js` sem os dados do Supabase, o site roda em **modo demonstração**: nada sai do aparelho. A página do anúncio fica na raiz e o sisteminha em `app/`; uma não leva à outra.
+
+No sisteminha há **uma porta só**: `nuvem` entra como jogadora e `tempestade-demo` abre o painel (essas duas valem só na demonstração). O painel não tem tela de entrada própria: quem abre `admin/` sem acesso vê apenas a porta do Nuvi.
 
 ## Colocar no ar de verdade
 
 1. No Supabase, abra o **SQL Editor** de um projeto novo e rode todo o `banco/schema.sql`.
-2. Ainda no SQL Editor, crie as duas palavras-chave (troque pelos seus textos):
+2. Ainda no SQL Editor, crie as duas palavras-chave (troque pelos seus textos). Maiúsculas e minúsculas não fazem diferença, e a do painel precisa de pelo menos 12 caracteres, porque é digitada na mesma porta de todo mundo:
 
    ```sql
    select nuvi.definir_palavras('palavra-das-pessoas', 'uma frase longa so sua para o painel');

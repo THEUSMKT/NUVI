@@ -35,29 +35,11 @@
   };
 
   /* ---------- entrada ---------- */
+  // o painel não tem tela de entrada própria: quem não está autenticado volta para a porta do Nuvi
   function porta(mensagem) {
     d = null;
-    raiz.innerHTML =
-      '<main class="entrada-admin"><section class="lado ceu" data-clima="sol"><div class="estrelas" aria-hidden="true"></div><span class="logo">' + N.MARCA + 'Nuvi</span><div id="n"></div>' +
-      '<p class="lado-texto">Acessos, uso, erros e o que melhorar, em um só lugar.</p></section>' +
-      '<section class="formulario"><form id="f" novalidate><h1>Entrar no painel</h1><p class="suave">Área restrita ao administrador.</p>' +
-      '<label class="campo" for="p"><span>Palavra-chave do administrador</span><input class="entrada" type="password" id="p" autocomplete="current-password"></label>' +
-      '<p class="erro-campo" id="e" role="alert">' + esc(mensagem || "") + '</p><button class="botao largo escuro" type="submit">Entrar</button>' +
-      (N.api.modo === "demo" ? '<p class="dica">Demonstração: a palavra do painel é <b>' + esc(N.cfg.demoAdmin) + "</b></p>" : "") +
-      "</form></section></main>";
-    const n = N.nuvem($("#n"), { humor: "feliz", seguir: true, rotulo: "Nuvi no painel" });
-    setTimeout(() => { n.reagir("acenar"); n.dizer("Oi, Mateus!"); }, 500);
-    // enquanto digita a senha, o Nuvi tapa os olhos
-    $("#p").addEventListener("input", () => { if ($("#p").value) n.acao("tampar"); else n.parar("tampar"); });
-    $("#f").onsubmit = async (ev) => {
-      ev.preventDefault();
-      n.parar("tampar");
-      try {
-        const r = await N.api.adminEntrar($("#p").value);
-        if (!r.ok) { $("#e").textContent = r.motivo === "espera" ? "Muitas tentativas. Espere 15 minutos." : "Palavra incorreta."; N.som.tocar("erro"); n.reagir("erro"); return; }
-        guardarToken(r.token); N.som.tocar("sucesso"); n.reagir("comemorar"); setTimeout(carregar, 450);
-      } catch (e) { $("#e").textContent = "Não consegui falar com o servidor. Confira a configuração e a internet."; N.som.tocar("erro"); n.reagir("medo"); }
-    };
+    try { if (mensagem) sessionStorage.setItem("nuvi_porta_aviso", mensagem); } catch (e) { /* ok */ }
+    N.ir(mensagem ? "porta" : "inicio");
   }
 
   async function carregar() {
@@ -377,5 +359,5 @@
     espera = setTimeout(colunas, 200);
   });
 
-  if (token) carregar(); else porta();
+  if (token) carregar(); else N.ir("porta");
 })();
