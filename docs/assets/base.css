@@ -197,9 +197,6 @@ input[type="date"].entrada { color-scheme: dark; }
   background: conic-gradient(from 0deg, rgb(102 198 255 / .5), rgb(126 224 176 / .45), rgb(255 209 102 / .45), rgb(255 79 168 / .5), rgb(155 134 255 / .5), rgb(102 198 255 / .5));
   filter: blur(18px); opacity: .7; animation: nv-aurora 9s linear infinite; }
 @keyframes nv-aurora { to { rotate: 360deg; } }
-.nv-giro { position: absolute; inset: 0; display: none; background-size: 400% 400%; background-repeat: no-repeat; }
-.nv-girando .nv-giro { display: block; }
-.nv-girando .nv-tronco, .nv-girando .nv-pata, .nv-girando .nv-rosto, .nv-girando .nv-enfeite { visibility: hidden; }
 .nv-fx { position: absolute; inset: 0; pointer-events: none; }
 .nv-e { position: absolute; width: 11%; transform: translate(-50%, -50%); }
 .nv-e.nv-p { width: 7%; }

@@ -132,7 +132,7 @@
 
   function desenharResultado(ok) {
     $("#passo-resultado").innerHTML = '<div class="nuvi-mini" id="nuvi-fim"></div>' + (ok
-      ? '<h3>Acesso aprovado!</h3><p>Agora falta um passo: toque no botão e envie a mensagem que já vai pronta. Você recebe o seu link de acesso na resposta.</p>' +
+      ? '<h3>Acesso aprovado!</h3><p>Agora falta um passo: toque no botão e envie a mensagem que já vai pronta. Você recebe o link e a palavra de acesso na resposta.</p>' +
         '<a class="botao largo" id="zap" target="_blank" rel="noopener" href="' + N.esc(N.zap(N.cfg.mensagemAprovado)) + '">Receber meu link no WhatsApp</a>' +
         '<p class="pequeno">Se o botão não abrir, chame no WhatsApp ' + N.esc(formatarNumero(N.cfg.whatsapp)) + " e escreva: fui aprovado.</p>"
       : '<h3>Obrigado por responder!</h3><p>Pelas suas respostas, o seu momento ainda não bate com o perfil ideal para usar o Nuvi, por isso o acesso não foi liberado.</p>' +

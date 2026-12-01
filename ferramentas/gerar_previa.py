@@ -12,8 +12,8 @@ def dados(nome):
     with open(os.path.join(SITE, "img", nome), "rb") as f:
         return "data:image/webp;base64," + base64.b64encode(f.read()).decode()
 
-# as camadas do Nuvi (ferramentas/gerar_nuvi.py)
-IMAGENS = {c: dados(f"nuvi-{c}.webp") for c in ("corpo", "pata-e", "pata-d", "inteiro", "giro")}
+# as camadas do Nuvi (ferramentas/recortar_nuvi.py)
+IMAGENS = {c: dados(f"nuvi-{c}.webp") for c in ("corpo", "pata-e", "pata-d", "inteiro")}
 
 arquivos = {n: ler("assets", n) for n in os.listdir(os.path.join(SITE, "assets")) if n.endswith((".js", ".css"))}
 arquivos["config.js"] = ler("config.js") + (

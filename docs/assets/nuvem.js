@@ -1,5 +1,5 @@
 /* Nuvi · o mascote.
-   O corpo e as patas são camadas renderizadas a partir do modelo 3D (ferramentas/gerar_nuvi.py);
+   O corpo e as patas são camadas recortadas do desenho original (ferramentas/recortar_nuvi.py);
    o rosto é desenhado ao vivo em vetor, para mudar de expressão aos poucos e ficar nítido em qualquer tela.
    Um único laço de animação atende todos os Nuvis da página e só roda quando algo está se mexendo;
    a respiração parada é feita pelo CSS. Fora da tela, com a aba escondida ou com "reduzir movimento", tudo para. */
@@ -13,11 +13,14 @@
     (aqui ? new URL("../img/nuvi-" + c + ".webp", aqui).href : "img/nuvi-" + c + ".webp");
   N.imagemNuvi = imagem;
 
-  /* ---------- geometria (mesmas medidas do gerar_nuvi.py) ----------
+  /* ---------- geometria (mesmas medidas do recortar_nuvi.py) ----------
      A caixa vai de x = -1,3 a 1,3 e de y = -0,1 (chão) a 2,2 (alto). No SVG, y cresce para baixo: Y = 2,2 - y. */
   const CX0 = -1.3, CL = 2.6, CY1 = 2.2, CA = 2.3;
   const pct = (u) => ((u - CX0) / CL) * 100, pctY = (v) => ((CY1 - v) / CA) * 100;
-  const PATA = { r: 0.5, e: [-0.39, 0.37], d: [0.39, 0.37] };
+  const PATA = { r: 0.5, e: [-0.180, 0.336], d: [0.618, 0.401] };
+  // no desenho o rosto é um pouco inclinado e deslocado para a direita
+  const ROSTO_NO_LUGAR = "translate(.136 .944) rotate(-12.4) translate(0 -1.04)";
+  const ENFEITE_NO_LUGAR = "translate(-.02 -.09) rotate(-5 0 1)";
   const OLHO = { x: 0.375, y: CY1 - 1.16, rx: 0.132, ry: 0.15 };
   const BOCA = { y: CY1 - 1.085 };
   const BOCHECHA = { x: 0.545, y: CY1 - 0.965, rx: 0.1, ry: 0.07 };
@@ -146,9 +149,9 @@
     aureola: '<ellipse class="nv-aureola" cx="0" cy=".04" rx=".34" ry=".07" fill="none" stroke="#fff6c8" stroke-width=".045" opacity=".95"/>',
     arcoiris: '<g transform="translate(0 .32)" fill="none" stroke-width=".04" stroke-linecap="round" opacity=".92"><path d="M-.62 0A.62 .44 0 0 1 .62 0" stroke="#ff7eb6"/><path d="M-.56 0A.56 .38 0 0 1 .56 0" stroke="#ffd166"/><path d="M-.5 0A.5 .32 0 0 1 .5 0" stroke="#7ee0b0"/><path d="M-.44 0A.44 .26 0 0 1 .44 0" stroke="#7cc8ff"/></g>',
     // prêmios dos chefões
-    chapeu: '<g transform="translate(-.3 .28) rotate(-16)"><path d="M-.15.06L0-.3.15.06Z" fill="url(#nv-rosa)"/><path d="M-.1-.06L.08-.02M-.05-.18L.06-.15M-.13.03L.12.06" stroke="#ffd166" stroke-width=".03" stroke-linecap="round"/><circle cy="-.31" r=".045" fill="#ffd166"/><ellipse cy=".06" rx=".17" ry=".03" fill="#ff8cc0"/></g>',
-    fones: '<g fill="none" stroke-linecap="round"><path d="M-.93 1.02C-.98.2-.4-.02 0-.02S.98.2.93 1.02" stroke="#2a2550" stroke-width=".07"/><path d="M-.9.9C-.92.24-.38.04 0 .04" stroke="#8f7dff" stroke-width=".022" opacity=".8"/></g>' +
-      '<rect x="-1.08" y=".86" width=".2" height=".32" rx=".09" fill="url(#nv-rosa)" stroke="#2a2550" stroke-width=".03"/><rect x=".88" y=".86" width=".2" height=".32" rx=".09" fill="url(#nv-rosa)" stroke="#2a2550" stroke-width=".03"/>',
+    chapeu: '<g transform="translate(-.27 .34) rotate(-16)"><path d="M-.15.06L0-.3.15.06Z" fill="url(#nv-rosa)"/><path d="M-.1-.06L.08-.02M-.05-.18L.06-.15M-.13.03L.12.06" stroke="#ffd166" stroke-width=".03" stroke-linecap="round"/><circle cy="-.31" r=".045" fill="#ffd166"/><ellipse cy=".06" rx=".17" ry=".03" fill="#ff8cc0"/></g>',
+    fones: '<g transform="matrix(.98 0 0 .88 0 .15)"><g fill="none" stroke-linecap="round"><path d="M-.93 1.02C-.98.2-.4-.02 0-.02S.98.2.93 1.02" stroke="#2a2550" stroke-width=".07"/><path d="M-.9.9C-.92.24-.38.04 0 .04" stroke="#8f7dff" stroke-width=".022" opacity=".8"/></g>' +
+      '<rect x="-1.08" y=".86" width=".2" height=".32" rx=".09" fill="url(#nv-rosa)" stroke="#2a2550" stroke-width=".03"/><rect x=".88" y=".86" width=".2" height=".32" rx=".09" fill="url(#nv-rosa)" stroke="#2a2550" stroke-width=".03"/></g>',
     cartola: '<g transform="translate(.1 .24) rotate(9)"><ellipse cy=".05" rx=".27" ry=".055" fill="#1d1838"/><path d="M-.17.05V-.3H.17V.05Z" fill="#1d1838"/><rect x="-.17" y="-.04" width=".34" height=".07" fill="#ff3d9a"/><path d="M-.13-.27V-.05" stroke="#4b4380" stroke-width=".03"/></g>'
   };
   // cores do brilho: um filtro de cor sobre o corpo (o rosto não muda)
@@ -189,7 +192,7 @@
       '<path class="nv-ocor" d="' + CORACAO + '" fill="url(#nv-rosa)" stroke="#e0156f" stroke-width=".008"/>' +
       "</g>";
     return '<svg class="nv-rosto" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' + DEFS +
-      '<g class="nv-face">' +
+      '<g transform="' + ROSTO_NO_LUGAR + '"><g class="nv-face">' +
       '<ellipse class="nv-boch" data-l="-1" rx="' + BOCHECHA.rx + '" ry="' + BOCHECHA.ry + '" fill="url(#nv-bochecha)"/>' +
       '<ellipse class="nv-boch" data-l="1" rx="' + BOCHECHA.rx + '" ry="' + BOCHECHA.ry + '" fill="url(#nv-bochecha)"/>' +
       olho(-1) + olho(1) +
@@ -198,7 +201,7 @@
       '<ellipse class="nv-lingua" clip-path="url(#' + id + 'b)" rx=".07" ry=".05" fill="url(#nv-lingua)"/>' +
       '<path class="nv-blinha" fill="none" stroke="#120c22" stroke-width=".026" stroke-linecap="round" stroke-linejoin="round"/>' +
       '<g class="nv-lagrimas"></g>' +
-      "</g></svg>";
+      "</g></g></svg>";
   }
 
   N.nuvem = function (el, opcoes) {
@@ -212,16 +215,15 @@
       '<span class="nv-aura" aria-hidden="true"></span>' +
       (o.cena ? '<span class="nv-chao" aria-hidden="true"><img src="' + imagem("inteiro") + '" alt="" draggable="false" decoding="async"></span>' : "") +
       '<span class="nv-ar"><span class="nv-corpo">' +
-      '<span class="nv-giro" aria-hidden="true"></span>' +
       '<img class="nv-img nv-tronco" src="' + imagem("corpo") + '" alt="" draggable="false" decoding="async">' +
       rostoSVG(id) +
-      '<svg class="nv-enfeite" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' + DEFS + '<g class="nv-enf"></g><g class="nv-medalha"></g></svg>' +
+      '<svg class="nv-enfeite" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' + DEFS + '<g transform="' + ENFEITE_NO_LUGAR + '"><g class="nv-enf"></g></g><g class="nv-medalha"></g></svg>' +
       '<img class="nv-img nv-pata nv-pata-e" src="' + imagem("pata-e") + '" alt="" draggable="false" decoding="async">' +
       '<img class="nv-img nv-pata nv-pata-d" src="' + imagem("pata-d") + '" alt="" draggable="false" decoding="async">' +
       '</span></span><span class="nv-fx" aria-hidden="true"></span><span class="nv-fala" aria-hidden="true"></span>';
 
     const $ = (s) => el.querySelector(s);
-    const corpo = $(".nv-corpo"), face = $(".nv-face"), fx = $(".nv-fx"), fala = $(".nv-fala"), giro = $(".nv-giro");
+    const corpo = $(".nv-corpo"), face = $(".nv-face"), fx = $(".nv-fx"), fala = $(".nv-fala");
     const patas = { e: $(".nv-pata-e"), d: $(".nv-pata-d") };
     const olhosEl = [-1, 1].map((l) => {
       const g = el.querySelector('.nv-olho[data-l="' + l + '"]');
@@ -246,7 +248,7 @@
       olharX: mola(0), olharY: mola(0), virar: mola(0), incl: mola(o.inclinar || 0)
     };
     let humorAtual = nomeHumor(o.humor), fixoAtual = null, piscar = 1, acoes = [], visivel = false, ligado = true;
-    let ultimoToque = 0, toques = [], dormiu = 0, fimFala = 0, girando = null, sujo = true, efeitoAtual = "";
+    let ultimoToque = 0, toques = [], dormiu = 0, fimFala = 0, sujo = true, efeitoAtual = "";
 
     const inst = { el, ativo: false, quadro };
     todos.add(inst);
@@ -359,11 +361,11 @@
       }, "aceno"),
       tampar: () => acao(99999, (t, s) => {
         const k = fac(Math.min(1, (performance.now() - s.ini) / 260));
-        return { pe: [1.5 * k, 35 * k, 18 * k, 0.86 + 0.14 * (1 - k)], pd: [-1.5 * k, 35 * k, -18 * k, 0.86 + 0.14 * (1 - k)], sy: 1 - 0.02 * k };
+        return { pe: [-4 * k, 66 * k, 14 * k, 0.9 + 0.1 * (1 - k)], pd: [-11 * k, 74 * k, -20 * k, 0.9 + 0.1 * (1 - k)], sy: 1 - 0.02 * k };
       }, "tampar"),
       queixo: (dur) => acao(dur || 2600, (t) => {
         const k = fac(Math.min(1, t * 7, (1 - t) * 7));
-        return { pd: [-7 * k, 21 * k, 25 * k, 0.9], rot: 3 * k };
+        return { pd: [-26 * k, 31 * k, 25 * k, 0.78], rot: 3 * k };
       }, "queixo"),
       abracar: (dur) => acao(dur || 1800, (t) => {
         const k = fac(Math.min(1, t * 6, (1 - t) * 6));
@@ -374,7 +376,7 @@
         const resp = Math.sin((performance.now() - s.ini) / 1000 * 1.4) * 0.018 * k;
         return { sy: 1 - 0.12 * k + resp, sx: 1 + 0.07 * k - resp * 0.6, pe: [-2 * k, -1 * k, -8 * k, 1], pd: [2 * k, -1 * k, 8 * k, 1] };
       }, "deitar"),
-      espiar: () => acao(1200, (t) => { const k = Math.sin(t * Math.PI); return { pe: [-3 * k, -12 * k, -12 * k, 1] }; }, "espiar")
+      espiar: () => acao(1200, (t) => { const k = Math.sin(t * Math.PI); return { pe: [-5 * k, -24 * k, -12 * k, 1] }; }, "espiar")
     };
     const parar = (nome) => { const a = acoes.find((x) => x.nome === nome); if (a) { acoes = acoes.filter((x) => x !== a); suavizar(a); } };
     // ao parar uma ação longa, ela sai aos poucos
@@ -414,7 +416,6 @@
       [est.bo, est.olharX, est.olharY, est.virar, est.incl].forEach((x) => { mexendo = passoMola(x, dt, 140) || mexendo; });
       mexendo = somarAcoes(agora) || mexendo;
       mexendo = passoPiscar(agora) || mexendo;
-      if (girando) mexendo = passoGiro(agora) || mexendo;
       if (mexendo || sujo) { desenhar(); sujo = false; }
       if (!mexendo) { inst.ativo = false; ultimoT = 0; }
     }
@@ -439,20 +440,13 @@
       return true;
     }
 
-    /* giro (vira de costas e volta, quadro a quadro) */
+    /* rodopio: pula e vira uma volta inteira, como uma figurinha */
     function girar() {
-      if (quieto() || girando) return;
-      giro.style.backgroundImage = "url(" + imagem("giro") + ")";
-      girando = { ini: performance.now(), dur: 950 };
-      acordar();
-    }
-    function passoGiro(agora) {
-      const t = Math.min(1, (agora - girando.ini) / girando.dur), e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
-      const k = Math.round(e * 16) % 16;
-      el.classList.toggle("nv-girando", t < 1 && k !== 0);
-      giro.style.backgroundPosition = ((k % 4) * 100) / 3 + "% " + (Math.floor(k / 4) * 100) / 3 + "%";
-      if (t >= 1) { girando = null; el.classList.remove("nv-girando"); return true; }
-      return true;
+      if (quieto() || acoes.some((x) => x.nome === "giro")) return;
+      acao(950, (t) => {
+        const e = t < 0.5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2, h = Math.sin(t * Math.PI);
+        return { y: 13 * h, sx: Math.cos(2 * Math.PI * e) || 0.001, sy: 1 + 0.04 * h };
+      }, "giro");
     }
 
     /* ---------- efeitos ---------- */
@@ -581,7 +575,7 @@
         g.innerHTML = ENFEITES[nome] || "";
         el.dataset.enfeite = nome || "";
         const f = BRILHOS[brilho] || "";
-        el.querySelectorAll(".nv-img, .nv-giro, .nv-chao img").forEach((i) => (i.style.filter = f));
+        el.querySelectorAll(".nv-img, .nv-chao img").forEach((i) => (i.style.filter = f));
         el.querySelector(".nv-medalha").innerHTML = medalha ? N.medalhaPin(medalha) : "";
         efeitoAtual = efeito || "";
         el.classList.toggle("nv-ef-aurora", efeitoAtual === "aurora");
@@ -706,10 +700,10 @@
           (c.traco ? '<path d="' + c.traco + '" fill="none" stroke="#120c22" stroke-width=".036" stroke-linecap="round"/>' : "")) + "</g>";
     }).join("");
     const b = curvaBoca(est.boca);
-    const rosto = '<svg class="nm-rosto" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' +
+    const rosto = '<svg class="nm-rosto" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true"><g transform="' + ROSTO_NO_LUGAR + '">' +
       [-1, 1].map((l) => '<ellipse cx="' + f2(l * BOCHECHA.x) + '" cy="' + BOCHECHA.y + '" rx=".1" ry=".066" fill="#ffb3cd" opacity=".85"/>').join("") + olhos +
       (b.o > 0.05 ? '<path d="' + b.cheio + '" fill="#3a0f2c"/>' : '<path d="' + b.linha + '" fill="none" stroke="#120c22" stroke-width=".03" stroke-linecap="round"/>') +
-      '</svg><svg class="nm-rosto" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' + DEFS + (ENFEITES[o.enfeite] || "") + (o.medalha ? N.medalhaPin(o.medalha) : "") + "</svg>";
+      '</g></svg><svg class="nm-rosto" viewBox="' + CX0 + " 0 " + CL + " " + CA + '" aria-hidden="true">' + DEFS + '<g transform="' + ENFEITE_NO_LUGAR + '">' + (ENFEITES[o.enfeite] || "") + "</g>" + (o.medalha ? N.medalhaPin(o.medalha) : "") + "</svg>";
     return '<span class="nuvi-mini-av' + (o.efeito === "aurora" ? " nv-ef-aurora" : "") + '"' + (o.rotulo ? ' role="img" aria-label="' + N.esc(o.rotulo) + '"' : ' aria-hidden="true"') + '><img src="' + imagem("inteiro") + '" alt="" draggable="false" decoding="async" loading="lazy"' + (f ? ' style="filter:' + f + '"' : "") + ">" + rosto + "</span>";
   };
 
@@ -718,7 +712,7 @@
     const m = (N.MEDALHAS || []).find((x) => x.id === id);
     const cor = m ? m.cor : "#ffd166";
     if (!m) return "";
-    return '<g transform="translate(0 1.56)"><path d="M-.06-.16L-.02 0H.02L.06-.16Z" fill="#ff4f9a"/><circle r=".085" fill="' + cor + '" stroke="#fff" stroke-width=".014"/><path transform="scale(.05)" d="M0-1L.29-.4.95-.31.48.15.59.81 0 .5-.59.81-.48.15-.95-.31-.29-.4Z" fill="#fff" opacity=".92"/></g>';
+    return '<g transform="translate(-.66 1.43) rotate(8)"><path d="M-.06-.16L-.02 0H.02L.06-.16Z" fill="#ff4f9a"/><circle r=".085" fill="' + cor + '" stroke="#fff" stroke-width=".014"/><path transform="scale(.05)" d="M0-1L.29-.4.95-.31.48.15.59.81 0 .5-.59.81-.48.15-.95-.31-.29-.4Z" fill="#fff" opacity=".92"/></g>';
   };
 
   /* confete pela tela (comemorações) */

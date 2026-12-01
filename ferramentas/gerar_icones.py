@@ -1,5 +1,5 @@
 """Monta os ícones do app com o próprio Nuvi (o mesmo do site) sobre o céu noturno da marca.
-Uso: python3 ferramentas/gerar_icones.py  ->  docs/icons/  (precisa das imagens de ferramentas/gerar_nuvi.py)"""
+Uso: python3 ferramentas/gerar_icones.py  ->  docs/icons/  (precisa das imagens de ferramentas/recortar_nuvi.py)"""
 import os
 from playwright.sync_api import sync_playwright
 

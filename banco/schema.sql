@@ -703,13 +703,6 @@ begin
   if v_atual.oculto and v_atual.apelido_chave <> v_chave then
     insert into nuvi.apelidos_barrados (chave) values (v_atual.apelido_chave) on conflict do nothing;
   end if;
-  -- Fundador: quem dá nome ao Nuvi (cria o perfil) durante a primeira semana ganha o próximo número.
-  -- O contador fica numa linha só, travada pelo update: dois pedidos ao mesmo tempo nunca pegam o mesmo número.
-  if v_atual.pessoa is null and nuvi.semana_ativa() and not exists (select 1 from nuvi.fundadores where pessoa = v_id) then
-    update nuvi.config set valor = to_jsonb((valor #>> '{}')::int + 1) where chave = 'fundadores' returning (valor #>> '{}')::int into v_numero;
-    insert into nuvi.fundadores (numero, pessoa) values (v_numero, v_id);
-    insert into nuvi.medalhas (pessoa, medalha, ganha_em) values (v_id, 'fundador', nuvi.hoje()) on conflict do nothing;
-  end if;
   begin
     insert into nuvi.perfis (pessoa, apelido, apelido_chave, visual, oculto, alteracoes, alterado_dia)
     values (v_id, v_apelido, v_chave, nuvi.visual_limpo(v_id, coalesce(p_visual, '{}'::jsonb)),
@@ -721,6 +714,14 @@ begin
   exception when unique_violation then
     return jsonb_build_object('ok', false, 'motivo', 'em_uso');
   end;
+  -- Só depois de o perfil estar gravado, para um nome disputado nunca gastar um número.
+  -- Fundador: quem dá nome ao Nuvi (cria o perfil) durante a primeira semana ganha o próximo número.
+  -- O contador fica numa linha só, travada pelo update: dois pedidos ao mesmo tempo nunca pegam o mesmo número.
+  if v_atual.pessoa is null and nuvi.semana_ativa() and not exists (select 1 from nuvi.fundadores where pessoa = v_id) then
+    update nuvi.config set valor = to_jsonb((valor #>> '{}')::int + 1) where chave = 'fundadores' returning (valor #>> '{}')::int into v_numero;
+    insert into nuvi.fundadores (numero, pessoa) values (v_numero, v_id);
+    insert into nuvi.medalhas (pessoa, medalha, ganha_em) values (v_id, 'fundador', nuvi.hoje()) on conflict do nothing;
+  end if;
   return jsonb_build_object('ok', true, 'perfil', nuvi.perfil_de(v_id));
 end $$;
 

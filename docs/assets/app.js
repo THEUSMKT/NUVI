@@ -925,12 +925,12 @@
       '<div class="perfil-info"><p class="perfil-rotulo">' + (perfil ? "No céu como" : "Meu Nuvi") + '</p><h2 class="perfil-nome">' + (perfil ? esc(perfil.apelido) : "Seu Nuvi") + "</h2>" +
       (c.fundador ? '<p class="selo-fundador">' + N.medalhaHTML("fundador", true, "micro") + "Fundador nº " + c.fundador + "</p>" : "") +
       '<button type="button" class="botao mini claro" id="x-personalizar">Personalizar</button></div>' +
-      '<div class="numeros-nuvi">' + chip(c.sequencia || 0, "dias seguidos") + chip(c.melhor_sequencia || 0, "melhor sequência") + chip(c.dias || 0, "dias com o Nuvi") + chip((c.contagens || {}).registro || 0, "anotações") + "</div></section>";
+      '<div class="numeros-nuvi">' + chip(c.sequencia || 0, c.sequencia === 1 ? "dia seguido" : "dias seguidos") + chip(c.melhor_sequencia || 0, "melhor sequência") + chip(c.dias || 0, c.dias === 1 ? "dia com o Nuvi" : "dias com o Nuvi") + chip((c.contagens || {}).registro || 0, (c.contagens || {}).registro === 1 ? "anotação" : "anotações") + "</div></section>";
     if (prox) h += '<section class="bloco proxima-bloco"><p class="sobre">Próxima medalha</p><div class="proxima">' + N.medalhaHTML(prox.m.id, false) + "<div><b>" + esc(prox.m.nome) + "</b><small>" + esc(prox.m.como) +
       (prox.p.meta > 1 ? " " + prox.p.atual + " de " + prox.p.meta + "." : "") + '</small><div class="progresso fino" aria-hidden="true"><i style="width:' + Math.round(prox.frac * 100) + '%"></i></div></div></div></section>';
     h += '<div class="entradas">' +
       '<button type="button" class="entrada-jogo chefoes" id="x-chefoes"><span class="ej-ico">' + icone("medalha") + "</span><b>Chefões do céu</b><small>" + vit.size + " de " + N.CHEFES.length + " vencidos" + (proxChefe ? " · próximo: " + esc(proxChefe.apelido) : "") + "</small></button>" +
-      '<button type="button" class="entrada-jogo comunidade" id="x-comunidade"><span class="ej-ico">' + icone("ceu") + "</span><b>Ver os Nuvis dos outros</b><small>" + (perfil ? "você está no céu" : "dê um nome ao seu Nuvi para entrar") + "</small></button></div>";
+      '<button type="button" class="entrada-jogo comunidade" id="x-comunidade"><span class="ej-ico">' + icone("ceu") + "</span><b>Ver os Nuvis dos outros</b><small>" + (perfil ? "Você está no céu" : "Dê um nome ao seu Nuvi para entrar") + "</small></button></div>";
     if (c.semana && c.semana.ativa && !perfil && !c.fundador) h += '<section class="bloco aviso-fundador">' + N.medalhaHTML("fundador", true) + "<div><b>Primeira semana do céu</b><small>Dê um nome ao seu Nuvi até " + dataBR(c.semana.fim) + " e ganhe a medalha Fundador, com número.</small></div></section>";
     h += '<section class="bloco"><div class="titulo-linha"><h2>Medalhas</h2><span class="pct">' + ganhas.length + " de " + visiveis.length + '</span></div><div class="grade-medalhas">' +
       ganhas.concat(faltam).map((m) => '<button type="button" class="med-botao" data-medalha="' + m.id + '">' + N.medalhaHTML(m.id, meds.has(m.id)) + "<span>" + esc(m.nome) + "</span></button>").join("") + "</div></section>";
@@ -1140,7 +1140,7 @@
     const flutuam = itens.slice(0, 9);
     area.innerHTML =
       '<div class="ceu-comunidade ceu" data-clima="sol">' + ESTRELAS + flutuam.map((x, i) =>
-        '<button type="button" class="nuvi-flutua" data-i="' + i + '" style="--x:' + [50, 18, 82, 33, 67, 10, 90, 42, 58][i] + "%;--y:" + [34, 20, 22, 62, 60, 52, 50, 82, 84][i] + "%;--d:" + (i * 0.7).toFixed(1) + 's" aria-label="' + esc(x.apelido) + ", " + x.n + ' medalhas">' +
+        '<button type="button" class="nuvi-flutua" data-i="' + i + '" style="--x:' + [50, 18, 82, 33, 67, 10, 90, 42, 58][i] + "%;--y:" + [34, 20, 22, 62, 60, 52, 50, 82, 84][i] + "%;--d:" + (i * 0.7).toFixed(1) + 's" aria-label="' + esc(x.apelido) + ", " + x.n + (x.n === 1 ? " medalha" : " medalhas") + '">' +
         N.nuviMini({ enfeite: x.visual.enfeite, brilho: x.visual.brilho, medalha: x.visual.medalha, efeito: x.visual.efeito, humor: x.eu ? "sorrindo" : "feliz" }) + "<span>" + esc(x.apelido) + "</span></button>").join("") + "</div>" +
       (sessao.perfil && sessao.perfil.oculto ? '<p class="aviso-moderacao">Seu Nuvi foi escondido pela moderação e não aparece para os outros.</p>' : "") +
       (meu ? '<p class="minha-pos">Você está em <b>' + meu.pos + "º</b> lugar</p>" : "") +
@@ -1148,7 +1148,7 @@
       '<ol class="ranking">' + itens.map((x, i) => '<li class="' + (x.eu ? "eu" : "") + '"><button type="button" class="rank-linha" data-i="' + i + '"><span class="rank-pos num">' + x.pos + "</span>" +
         N.nuviMini({ enfeite: x.visual.enfeite, brilho: x.visual.brilho, medalha: x.visual.medalha, efeito: x.visual.efeito }) +
         "<div><b>" + esc(x.apelido) + (x.eu ? ' <em class="tag-eu">você</em>' : "") + "</b><small>" + (x.fundador ? "Fundador nº " + x.fundador + " · " : "") + '<span class="chama-mini" aria-hidden="true"></span>' + x.sequencia + (x.sequencia === 1 ? " dia seguido" : " dias seguidos") + "</small></div>" +
-        '<span class="rank-meds num">' + x.n + "<small>medalhas</small></span></button></li>").join("") + "</ol>" +
+        '<span class="rank-meds num">' + x.n + "<small>" + (x.n === 1 ? "medalha" : "medalhas") + "</small></span></button></li>").join("") + "</ol>" +
       (itens.length < r.total ? '<button type="button" class="botao largo claro" id="cm-mais">Ver mais</button>' : "") +
       '<div class="sair-ceu"><p class="suave">Seu Nuvi aparece como <b>' + esc(sessao.perfil ? sessao.perfil.apelido : "") + '</b>. Os outros veem só o nome do Nuvi, a aparência, as medalhas e a sequência.</p><button type="button" class="elo perigo" id="sair-ceu">Sair do céu</button></div>';
     $$("[data-i]", area).forEach((b) => (b.onclick = () => folhaOutroNuvi(itens[+b.dataset.i])));
@@ -1177,7 +1177,7 @@
     const lista = (ms, comoFazer) => '<ul class="lista-medalhas">' + ms.map((m) => "<li>" + N.medalhaHTML(m.id, true, "mini") + "<div><b>" + esc(m.nome) + "</b>" +
       (comoFazer ? "<small>" + (m.especial ? esc(m.dica) : esc(m.como) + " " + esc(m.dica)) + "</small>" : "") + "</div></li>").join("") + "</ul>";
     N.folha.abrir(x.apelido, '<div class="outro-topo ceu" data-clima="sol">' + ESTRELAS + '<div class="nuvi-veredito" id="on-n"></div></div>' +
-      '<div class="outro-info"><h3>' + esc(x.apelido) + (x.eu ? ' <em class="tag-eu">você</em>' : "") + "</h3><p>" + (x.fundador ? "Fundador nº " + x.fundador + " · " : "") + x.pos + "º lugar · " + x.sequencia + (x.sequencia === 1 ? " dia seguido" : " dias seguidos") + " · " + x.n + " medalhas</p></div>" +
+      '<div class="outro-info"><h3>' + esc(x.apelido) + (x.eu ? ' <em class="tag-eu">você</em>' : "") + "</h3><p>" + (x.fundador ? "Fundador nº " + x.fundador + " · " : "") + x.pos + "º lugar · " + x.sequencia + (x.sequencia === 1 ? " dia seguido" : " dias seguidos") + " · " + x.n + (x.n === 1 ? " medalha" : " medalhas") + "</p></div>" +
       (x.eu ? "" :
         "<h3>" + (faltaMim.length ? "Tem e você ainda não (" + faltaMim.length + ")" : "Você já tem todas as medalhas deste Nuvi") + "</h3>" + (faltaMim.length ? lista(faltaMim, true) : "") +
         (ambos.length ? "<h3>Vocês dois têm (" + ambos.length + ")</h3><div class=\"fila-medalhas\">" + ambos.map((m) => N.medalhaHTML(m.id, true, "mini")).join("") + "</div>" : "") +
