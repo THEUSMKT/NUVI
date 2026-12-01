@@ -1,10 +1,10 @@
 /* Permite abrir o Nuvi sem internet. Tenta a rede primeiro, para atualizações chegarem na hora. */
-const CAIXA = "nuvi-2";
+const CAIXA = "nuvi-3";
 const BASICO = [
   "app/", "config.js", "manifest.webmanifest", "icons/icone-192.png", "icons/favicon.svg",
-  "img/nuvi-sol.webp", "img/nuvi-nublado.webp", "img/nuvi-chuva.webp", "img/nuvi-tempestade.webp",
+  "img/nuvi-corpo.webp", "img/nuvi-pata-e.webp", "img/nuvi-pata-d.webp", "img/nuvi-inteiro.webp", "img/nuvi-giro.webp",
   "assets/fonte.css", "assets/base.css", "assets/app.css",
-  "assets/util.js", "assets/som.js", "assets/nuvem.js", "assets/motor.js", "assets/api.js", "assets/app.js"
+  "assets/util.js", "assets/som.js", "assets/nuvem.js", "assets/conquistas.js", "assets/motor.js", "assets/api.js", "assets/app.js"
 ];
 
 self.addEventListener("install", (e) => {

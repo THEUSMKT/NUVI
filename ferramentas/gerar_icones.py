@@ -1,37 +1,37 @@
-"""Monta os ícones do app com a nuvem renderizada sobre o céu da marca.
-Uso: python3 ferramentas/gerar_icones.py  ->  docs/icons/"""
+"""Monta os ícones do app com o próprio Nuvi (o mesmo do site) sobre o céu noturno da marca.
+Uso: python3 ferramentas/gerar_icones.py  ->  docs/icons/  (precisa das imagens de ferramentas/gerar_nuvi.py)"""
 import os
-import numpy as np
-from PIL import Image
+from playwright.sync_api import sync_playwright
 
 RAIZ = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ICONES = os.path.join(RAIZ, "docs", "icons")
+DOCS = os.path.join(RAIZ, "docs")
+ICONES = os.path.join(DOCS, "icons")
 
-def ceu(lado):
-    t = np.linspace(0, 1, lado)[:, None, None]
-    c1, c2, c3 = (np.array(c, float) for c in ((15, 28, 66), (38, 66, 127), (85, 100, 159)))
-    base = np.where(t < .56, c1 + (c2 - c1) * (t / .56), c2 + (c3 - c2) * ((t - .56) / .44))
-    base = np.repeat(base, lado, axis=1)
-    y, x = np.mgrid[0:lado, 0:lado] / (lado - 1)
-    luz = np.clip(1 - np.hypot((x - .78) / .9, (y - 1.04) / .55), 0, 1)[..., None] * .55
-    base = base * (1 - luz) + np.array((255, 31, 143), float) * luz
-    return Image.fromarray(base.round().astype("uint8"), "RGB").convert("RGBA")
+PAGINA = """<!DOCTYPE html><html><head><meta charset="utf-8">
+<link rel="stylesheet" href="file://%(docs)s/assets/base.css">
+<style>html,body{margin:0;background:transparent}
+#i{position:relative;width:512px;height:512px;overflow:hidden;border-radius:%(raio)s;
+ background:radial-gradient(70%% 55%% at 82%% 100%%,rgb(255 61 154 / .55),transparent 70%%),radial-gradient(65%% 55%% at 8%% 92%%,rgb(102 198 255 / .42),transparent 68%%),linear-gradient(180deg,#0b1035,#1b2068 58%%,#3a2c86)}
+#n{position:absolute;left:50%%;top:%(topo)s;width:%(larg)spx;transform:translate(-50%%,-50%%)}
+.nv-ar{animation:none!important}</style></head><body><div id="i"><div class="estrelas"></div><div id="n"></div></div>
+<script src="file://%(docs)s/config.js"></script><script src="file://%(docs)s/assets/util.js"></script><script src="file://%(docs)s/assets/som.js"></script>
+<script src="file://%(docs)s/assets/nuvem.js"></script>
+<script>window.Nuvi.quieto=true;window.Nuvi.nuvem(document.getElementById('n'),{humor:'feliz',toque:false,cena:false});</script></body></html>"""
 
-def icone(nome, lado, largura):
-    fundo = ceu(lado)
-    nuvem = Image.open(os.path.join(RAIZ, "docs", "img", "nuvi-sol.webp")).convert("RGBA")
-    nuvem = nuvem.crop(nuvem.getchannel("A").point(lambda a: 255 if a > 8 else 0).getbbox())
-    w = round(lado * largura)
-    nuvem = nuvem.resize((w, round(w * nuvem.height / nuvem.width)), Image.LANCZOS)
-    fundo.alpha_composite(nuvem, ((lado - nuvem.width) // 2, (lado - nuvem.height) // 2))
-    fundo.convert("RGB").save(os.path.join(ICONES, nome + ".png"), optimize=True)
+def gerar():
+    os.makedirs(ICONES, exist_ok=True)
+    with sync_playwright() as p:
+        b = p.chromium.launch(executable_path="/usr/bin/google-chrome", args=["--no-sandbox", "--allow-file-access-from-files"])
+        for nome, lado, larg, topo, raio in (("icone-512", 512, 470, "53%", "0"), ("icone-192", 192, 470, "53%", "0"), ("maskable-512", 512, 360, "52%", "0")):
+            pg = b.new_page(viewport={"width": 512, "height": 512}, device_scale_factor=lado / 512)
+            caminho = os.path.join("/tmp", "nuvi-icone.html")
+            open(caminho, "w").write(PAGINA % {"docs": DOCS, "larg": larg, "topo": topo, "raio": raio})
+            pg.goto("file://" + caminho)
+            pg.wait_for_timeout(700)
+            pg.locator("#i").screenshot(path=os.path.join(ICONES, nome + ".png"), omit_background=True)
+            pg.close()
+        b.close()
+    print("ícones em", ICONES)
 
-os.makedirs(ICONES, exist_ok=True)
-for nome, lado, largura in (("icone-192", 192, .84), ("icone-512", 512, .84), ("maskable-512", 512, .66)):
-    icone(nome, lado, largura)
-# ícone pequeno da aba: o símbolo da marca, legível em 16 px
-open(os.path.join(ICONES, "favicon.svg"), "w").write(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="#101a38"/>'
-    '<path d="M10.500 21.500a4.500 4.500 0 0 1-.4-8.98A6.500 6.500 0 0 1 22.600 11.900a4.800 4.800 0 0 1-.6 9.600z" fill="#fff"/>'
-    '<rect x="8" y="24" width="16" height="2.400" rx="1.200" fill="#ff1f8f"/></svg>\n')
-print("ícones em", ICONES)
+if __name__ == "__main__":
+    gerar()

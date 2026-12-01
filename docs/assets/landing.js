@@ -24,10 +24,17 @@
   botaoSom.onclick = () => { N.som.alternar(); pintarSom(); };
   pintarSom();
 
-  /* exemplo interativo do topo */
-  const nuviTopo = N.nuvem($("#nuvi-heroi"), { humor: "feliz" });
+  /* chuva fininha do céu (aparece com chuva e temporal) */
+  N.$$(".chuva-ceu").forEach((c) => {
+    c.innerHTML = Array.from({ length: 34 }, (_, i) => '<i style="left:' + ((i * 37) % 104) + "%;height:" + (14 + (i * 7) % 16) + "px;animation-delay:-" + ((i * 0.137) % 0.9).toFixed(2) + 's"></i>').join("");
+  });
+
+  /* exemplo interativo do topo: o Nuvi grande acompanha o dedo e reage ao céu */
+  const nuviTopo = N.nuvem($("#nuvi-heroi"), { humor: "feliz", seguir: true, dormir: true, inclinar: -0.45, rotulo: "Nuvi, o mascote do Nuvi" });
+  setTimeout(() => { nuviTopo.reagir("acenar"); nuviTopo.dizer("Oi! Eu sou o Nuvi."); }, 700);
   const topo = $("#topo"), controle = $("#exemplo");
   let climaAtual = "sol";
+  const FALAS_CEU = { sol: "Céu aberto!", nublado: "Hmm, nublou…", chuva: "Vai apertar…", tempestade: "Temporal à vista!" };
   controle.addEventListener("input", () => {
     const compra = +controle.value * 100;           // centavos
     const livre = 62000 - compra;                   // exemplo: R$ 620 livres, 10 dias
@@ -39,16 +46,38 @@
     $("#exemplo-clima").textContent = { sol: "Céu aberto", nublado: "Céu nublado", chuva: "Vai chover", tempestade: "Temporal" }[clima];
     N.som.tocar("arrasto", +controle.value / 20);
     if (clima !== climaAtual) {
+      const melhorou = ["tempestade", "chuva", "nublado", "sol"].indexOf(clima) > ["tempestade", "chuva", "nublado", "sol"].indexOf(climaAtual);
       climaAtual = clima;
       topo.dataset.clima = clima;
-      nuviTopo.humor(N.humorDoCeu[clima]).pular();
-      N.som.tocar(clima === "tempestade" ? "erro" : "nuvem");
+      nuviTopo.humor(N.humorDoCeu[clima]);
+      if (clima === "tempestade") nuviTopo.acao("tremer", 1100);
+      else if (melhorou) nuviTopo.pular(); else nuviTopo.acao("balancar");
+      if (clima === "sol" && melhorou) nuviTopo.efeito("brilhos");
+      nuviTopo.dizer(FALAS_CEU[clima], 1500);
+      N.som.tocar(clima === "tempestade" ? "susto" : melhorou ? "nuvem" : "gota");
       N.som.vibrar(18);
     }
   });
 
-  /* questionário */
-  const nuviQuiz = N.nuvem($("#nuvi-quiz"), { humor: "tranquilo" });
+  /* o Nuvi em cada céu, o do temporal e o da coroa */
+  N.$$(".nuvi-clima").forEach((el) => N.nuvem(el, { humor: el.dataset.humor, cena: false, rotulo: "Nuvi: " + el.parentNode.querySelector("b").textContent }));
+  N.nuvem($("#nuvi-temporal"), { humor: "medo", toque: false, cena: false });
+  N.nuvem($("#nuvi-coroa"), { humor: "sorrindo", enfeite: "coroa", medalha: "seq_30", seguir: true, rotulo: "Nuvi de coroa, com medalhas" });
+  const vitrineMedalhas = $("#medalhas-lp");
+  if (vitrineMedalhas && N.medalhaHTML) {
+    vitrineMedalhas.innerHTML = [["seq_7", 12, 18, 0], ["conta_1", 78, 14, -1.2], ["guarda_chuva", 8, 64, -2.4], ["meta_cheia", 82, 60, -3.1], ["registro_30", 50, 6, -4.2]]
+      .map(([id, x, y, d]) => N.medalhaHTML(id, true).replace('style="', 'style="left:' + x + "%;top:" + y + "%;animation-delay:" + d + "s;")).join("");
+  }
+
+  /* questionário: um Nuvi no começo, um pequeno que reage a cada resposta e um no resultado */
+  const nuviQuiz = N.nuvem($("#nuvi-quiz"), { humor: "tranquilo", seguir: true });
+  const nuviPergunta = N.nuvem($("#nuvi-pergunta"), { humor: "atento", cena: false, falar: false });
+  const REAGE = {
+    entrada: { mes: "pulo", semana: "pisca", varia: "pensar", nada: "pensar" },
+    foco: { contas: "pisca", gastar: "pulo", cartao: "pensar", juntar: "amor" },
+    rotina: { todo_dia: "risada", as_vezes: "pisca", dificil: "pensar" },
+    preco: { sim: "amor", talvez: "pisca", nao: "pensar" }
+  };
   let indice = 0, respostas = {};
   const mostrar = (id) => ["#passo-inicio", "#passo-pergunta", "#passo-resultado"].forEach((p) => ($(p).hidden = p !== id));
 
@@ -71,6 +100,7 @@
       b.onclick = () => {
         if (Date.now() - nasceu < 350 && indice > 0) return;   // toque duplo não responde duas perguntas
         respostas[q.id] = valor;
+        nuviPergunta.reagir((REAGE[q.id] || {})[valor] || "pulo");
         indice++;
         if (indice < PERGUNTAS.length) pergunta(); else resultado();
       };
@@ -86,13 +116,18 @@
     N.api.pedido(visitante, respostas, ok).catch(() => {});
     guardarRecusa(ok);
     desenharResultado(ok);
-    const nuvi = N.nuvem($("#nuvi-fim"), { humor: ok ? "festa" : "tranquilo" });
+    const nuvi = N.nuvem($("#nuvi-fim"), { humor: ok ? "animado" : "tranquilo" });
     if (ok) {
       marcar("aprovado");
       N.som.tocar("festa"); N.som.vibrar([20, 60, 20]);
-      nuvi.pular();
+      nuvi.reagir("festa"); N.confete(80);
+      setTimeout(() => nuvi.dizer("Bem-vindo ao céu!"), 400);
       $("#zap").addEventListener("click", () => { marcar("whatsapp"); if (window.fbq) window.fbq("track", "Lead"); });
-    } else N.som.tocar("fechar");
+    } else {
+      // resposta educada: sorriso calmo e um tchauzinho, nunca choro
+      N.som.tocar("fechar");
+      setTimeout(() => nuvi.reagir("acenar"), 350);
+    }
   }
 
   function desenharResultado(ok) {
@@ -126,14 +161,20 @@
     if (!$("#aceite").checked) {
       $("#erro-aceite").textContent = "Marque a caixa acima para continuar.";
       N.som.tocar("erro");
+      nuviQuiz.reagir("pensar");
       return;
     }
+    nuviPergunta.humor("atento");
     $("#erro-aceite").textContent = "";
     marcar("comecou");
     indice = 0; respostas = {};
     pergunta();
   };
-  $("#aceite").onchange = () => { $("#erro-aceite").textContent = ""; nuviQuiz.humor($("#aceite").checked ? "feliz" : "tranquilo").pular(); };
+  $("#aceite").onchange = () => {
+    $("#erro-aceite").textContent = "";
+    nuviQuiz.humor($("#aceite").checked ? "feliz" : "tranquilo");
+    if ($("#aceite").checked) nuviQuiz.reagir("pulo");
+  };
   $("#voltar").onclick = () => { if (indice === 0) mostrar("#passo-inicio"); else { indice--; pergunta(); } };
 
   /* Pixel da Meta: só com permissão */

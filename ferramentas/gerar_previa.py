@@ -12,7 +12,8 @@ def dados(nome):
     with open(os.path.join(SITE, "img", nome), "rb") as f:
         return "data:image/webp;base64," + base64.b64encode(f.read()).decode()
 
-IMAGENS = {c: dados(f"nuvi-{c}.webp") for c in ("sol", "nublado", "chuva", "tempestade")}
+# as camadas do Nuvi (ferramentas/gerar_nuvi.py)
+IMAGENS = {c: dados(f"nuvi-{c}.webp") for c in ("corpo", "pata-e", "pata-d", "inteiro", "giro")}
 
 arquivos = {n: ler("assets", n) for n in os.listdir(os.path.join(SITE, "assets")) if n.endswith((".js", ".css"))}
 arquivos["config.js"] = ler("config.js") + (
@@ -33,7 +34,7 @@ document.addEventListener("click", function (e) {
 def preparar(caminho):
     h = ler(*caminho.split("/"))
     h = re.sub(r'<link rel="(?:manifest|icon|apple-touch-icon|preload)"[^>]*>\n?', "", h)
-    h = re.sub(r'src="(?:\.\./)?img/nuvi-(\w+)\.webp"', lambda m: 'src="' + IMAGENS[m[1]] + '"', h)
+    h = re.sub(r'src="(?:\.\./)?img/nuvi-([\w-]+)\.webp"', lambda m: 'src="' + IMAGENS[m[1]] + '"', h)
     h = re.sub(r'<script>if \("serviceWorker".*?</script>\n?', "", h)
     h = re.sub(r'<link rel="stylesheet" href="(?:\.\./)?assets/([\w.-]+)">', r"<style>%%\1%%</style>", h)
     h = re.sub(r'<script src="(?:\.\./)?(?:assets/)?([\w.-]+)"></script>', r"<script>%%\1%%</script>", h)
@@ -57,21 +58,21 @@ casca = r"""<!DOCTYPE html>
 %%fonte%%
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{height:100%}
-body{background:#101a38;color:#fff;font-family:'Nuvi Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+body{background:#0a0e2b;color:#fff;font-family:'Nuvi Sans',system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
 header{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;padding:10px 14px}
 header strong{font-size:1.05rem;font-weight:600;margin-right:auto}
 button{font:600 .84rem 'Nuvi Sans',system-ui,sans-serif;border:0;border-radius:11px;padding:9px 13px;cursor:pointer;color:#fff;background:#ffffff17}
 button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
-button[aria-selected="true"],button[aria-pressed="true"]{background:#d60b70}
+button[aria-selected="true"],button[aria-pressed="true"]{background:#ff2e93}
 nav,.extras{display:flex;gap:6px;flex-wrap:wrap}
-.aviso{background:#fcf1da;color:#6a3f00;font-size:.78rem;font-weight:500;padding:6px 14px;text-align:center}
+.aviso{background:#3b2a12;color:#ffd99a;font-size:.78rem;font-weight:500;padding:6px 14px;text-align:center}
 main{flex:1;min-height:0;display:flex;justify-content:center}
-main iframe{width:100%;height:100%;border:0;background:#f4f5f8}
+main iframe{width:100%;height:100%;border:0;background:#0a0e2b}
 main iframe[hidden]{display:none}
 @media (min-width:700px){
   main{padding:14px}
   main iframe{border-radius:18px}
-  main.celular iframe{width:402px;border-radius:34px;border:8px solid #26325a}
+  main.celular iframe{width:402px;border-radius:38px;border:8px solid #1c2360;box-shadow:0 30px 80px -20px #000,0 0 0 1px #3a4290}
 }
 @media (max-width:699px){#formato{display:none}}
 </style>

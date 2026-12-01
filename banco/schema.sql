@@ -6,6 +6,11 @@
 --   * Nenhum valor financeiro das pessoas é enviado para cá. Só contagens de uso.
 --   * As tabelas ficam no schema privado "nuvi". O site só enxerga as funções public.nuvi_*.
 --   * Palavras-chave são guardadas com hash (bcrypt). Tokens e códigos, com SHA-256.
+--   * Medalhas vêm só de hábitos (voltar, registrar, pagar em dia, guardar), contadas aqui no servidor.
+--   * A comunidade é opcional: só aparece quem deu um nome ao próprio Nuvi. O público vê apenas
+--     o nome do Nuvi, a aparência dele, as medalhas e a sequência de dias seguidos.
+--     Nunca valores, datas, contagens de registros ou nomes de pessoas.
+--   * Os chefões são figuras do jogo, numa área só deles: nunca aparecem na comunidade nem contam como pessoas.
 
 create schema if not exists extensions;
 create extension if not exists pgcrypto with schema extensions;
@@ -24,8 +29,10 @@ create table if not exists nuvi.pessoas (
   criada_em timestamptz not null default now(),
   vista_em timestamptz not null default now(),
   premium_ate timestamptz,           -- Premium é mensal: vale até esta data (vazio = nunca foi)
-  origem text not null default 'palavra'
+  origem text not null default 'palavra',
+  moderada boolean not null default false   -- a moderação escondeu o Nuvi desta pessoa na comunidade
 );
+alter table nuvi.pessoas add column if not exists moderada boolean not null default false;
 
 create table if not exists nuvi.eventos (
   id bigint generated always as identity primary key,
@@ -75,6 +82,57 @@ create table if not exists nuvi.codigos (
   usado_em timestamptz            -- de propósito, não guardamos quem usou
 );
 
+-- Hábitos: contadores que sobrevivem à limpeza dos eventos (que são apagados depois de 120 dias).
+-- Só contagens de ações, nunca valores.
+create table if not exists nuvi.habitos (
+  pessoa uuid primary key references nuvi.pessoas(id) on delete cascade,
+  dias int not null default 0,              -- dias diferentes em que abriu o app
+  ultimo_dia date,                          -- último dia contado (horário de Brasília)
+  sequencia int not null default 0,         -- dias seguidos até o último dia
+  melhor_sequencia int not null default 0,
+  contagens jsonb not null default '{}'::jsonb,   -- {"registro": 12, "conta_em_dia": 3, ...}
+  hoje jsonb not null default '{}'::jsonb         -- o que já contou hoje, para limitar por dia
+);
+
+create table if not exists nuvi.medalhas (
+  pessoa uuid not null references nuvi.pessoas(id) on delete cascade,
+  medalha text not null,
+  ganha_em date not null default current_date,    -- só a própria pessoa vê
+  primary key (pessoa, medalha)
+);
+
+-- Perfil público do Nuvi (opcional). O apelido é do Nuvi, não da pessoa.
+create table if not exists nuvi.perfis (
+  pessoa uuid primary key references nuvi.pessoas(id) on delete cascade,
+  id_publico uuid not null unique default gen_random_uuid(),   -- só o painel usa, para moderar
+  apelido text not null,
+  apelido_chave text not null unique,       -- minúsculo, sem acento e sem espaços repetidos
+  visual jsonb not null default '{}'::jsonb,
+  oculto boolean not null default false,    -- escondido pela moderação
+  alteracoes int not null default 0,
+  alterado_dia date
+);
+
+-- Fundadores: quem deu nome ao Nuvi na primeira semana do céu, em ordem. O número nunca é reaproveitado:
+-- se a pessoa apagar tudo, a linha fica sem dono.
+create table if not exists nuvi.fundadores (
+  numero int primary key,
+  pessoa uuid unique references nuvi.pessoas(id) on delete set null
+);
+
+-- Chefões vencidos (o jogo: cada chefão pede uma sequência e algumas medalhas; vencer dá um prêmio para o Nuvi)
+create table if not exists nuvi.vitorias (
+  pessoa uuid not null references nuvi.pessoas(id) on delete cascade,
+  chefe int not null,
+  em date not null,
+  primary key (pessoa, chefe)
+);
+
+-- Apelidos que ninguém pode usar de novo (removidos ou ocultados pela moderação)
+create table if not exists nuvi.apelidos_barrados (
+  chave text primary key
+);
+
 create table if not exists nuvi.admin_sessoes (
   token_hash text primary key,
   expira_em timestamptz not null
@@ -93,6 +151,7 @@ create index if not exists funil_quando on nuvi.funil (criado_em);
 create index if not exists pedidos_quando on nuvi.pedidos (criado_em);
 create index if not exists erros_quando on nuvi.erros (criado_em);
 create index if not exists opinioes_quando on nuvi.opinioes (criado_em);
+create index if not exists medalhas_tipo on nuvi.medalhas (medalha);
 
 -- RLS ligado por garantia (as tabelas já não são expostas pela API).
 alter table nuvi.config enable row level security;
@@ -105,12 +164,19 @@ alter table nuvi.opinioes enable row level security;
 alter table nuvi.codigos enable row level security;
 alter table nuvi.admin_sessoes enable row level security;
 alter table nuvi.tentativas enable row level security;
+alter table nuvi.habitos enable row level security;
+alter table nuvi.medalhas enable row level security;
+alter table nuvi.perfis enable row level security;
+alter table nuvi.apelidos_barrados enable row level security;
+alter table nuvi.fundadores enable row level security;
+alter table nuvi.vitorias enable row level security;
 
 insert into nuvi.config (chave, valor) values
   ('premium_liberado', 'false'::jsonb),
   ('preco', '"14,99"'::jsonb),
   ('recado', '""'::jsonb),
-  ('link_grupo', '""'::jsonb)
+  ('link_grupo', '""'::jsonb),
+  ('fundadores', '0'::jsonb)
 on conflict (chave) do nothing;
 
 -- ---------- auxiliares (privadas) ----------
@@ -184,6 +250,237 @@ begin
   delete from nuvi.admin_sessoes;
   return 'Palavras-chave salvas.';
 end $$;
+
+-- ---------- medalhas e comunidade (privadas) ----------
+
+create or replace function nuvi.hoje() returns date
+language sql stable set search_path = '' as $$
+  select (now() at time zone 'America/Sao_Paulo')::date
+$$;
+
+create or replace function nuvi.num(p jsonb, p_chave text) returns int
+language sql immutable set search_path = '' as $$
+  select coalesce((p->>p_chave)::int, 0)
+$$;
+
+-- A primeira semana do céu: começa quando o painel aperta o botão (antes disso, vazio).
+create or replace function nuvi.semana_inicio() returns date
+language sql stable set search_path = '' as $$
+  select (nuvi.cfg('semana_inicio') #>> '{}')::date
+$$;
+
+create or replace function nuvi.semana_ativa() returns boolean
+language sql stable set search_path = '' as $$
+  select coalesce(nuvi.hoje() >= nuvi.semana_inicio() and nuvi.hoje() < nuvi.semana_inicio() + 7, false)
+$$;
+
+
+-- Os 10 chefões, do mais fácil ao mais difícil (nomes, jeitos e falas em docs/assets/conquistas.js).
+-- Para vencer: já ter feito essa sequência de dias seguidos e ter todas essas medalhas.
+-- Só medalhas que qualquer pessoa ganha com hábitos; nada de dívida, aperto ou Premium.
+create or replace function nuvi.chefes()
+returns table (numero int, apelido text, sequencia int, medalhas text[], premio text)
+language sql immutable set search_path = '' as $$
+  select * from (values
+    (1, 'Pinguinho', 1, array['primeiro_ceu'], 'enfeite:chapeu'),
+    (2, 'Neblinosa', 2, array['primeiro_ceu', 'registro_1'], 'efeito:brilhinhos'),
+    (3, 'Ventania', 3, array['seq_3', 'conta_1'], 'brilho:menta'),
+    (4, 'Trovoada Jr.', 4, array['registro_1', 'guarda_chuva', 'sem_gasto_3'], 'enfeite:fones'),
+    (5, 'Granizo', 7, array['seq_7', 'pingo_5', 'pensou_3'], 'efeito:coracoes'),
+    (6, 'Arco Sombrio', 10, array['dias_10', 'conta_1', 'copia', 'meta_cheia'], 'brilho:ouro'),
+    (7, 'Monção', 14, array['registro_30', 'conta_10'], 'enfeite:cartola'),
+    (8, 'Ciclone', 21, array['seq_7', 'registro_30', 'pingo_5', 'sem_gasto_3', 'pensou_3'], 'efeito:estrelas'),
+    (9, 'Tempestade Rainha', 30, array['seq_30', 'registro_100', 'meta_cheia'], 'brilho:neon'),
+    (10, 'O Grande Nimbo', 45, array['seq_30', 'dias_50', 'registro_100', 'conta_10', 'meta_cheia', 'copia'], 'efeito:aurora')
+  ) as c(numero, apelido, sequencia, medalhas, premio)
+$$;
+
+-- O que ainda falta para vencer um chefão (sequência 0 e lista vazia = pode vencer)
+create or replace function nuvi.falta_chefe(p_pessoa uuid, p_chefe int) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object(
+    'sequencia', greatest(0, c.sequencia - coalesce((select melhor_sequencia from nuvi.habitos where pessoa = p_pessoa), 0)),
+    'medalhas', coalesce((select jsonb_agg(m order by m) from unnest(c.medalhas) m
+                           where not exists (select 1 from nuvi.medalhas x where x.pessoa = p_pessoa and x.medalha = m)), '[]'::jsonb))
+  from nuvi.chefes() c where c.numero = p_chefe
+$$;
+
+-- Conta um hábito, no máximo p_teto vezes por dia (assim ninguém sobe no ranking apertando botão).
+create or replace function nuvi.contar(p_pessoa uuid, p_nome text, p_teto int) returns boolean
+language plpgsql set search_path = '' as $$
+declare
+  v_hoje text := nuvi.hoje()::text;
+  h jsonb;
+  ja int;
+begin
+  insert into nuvi.habitos (pessoa) values (p_pessoa) on conflict do nothing;
+  select hoje into h from nuvi.habitos where pessoa = p_pessoa for update;
+  if coalesce(h->>'dia', '') <> v_hoje then h := jsonb_build_object('dia', v_hoje); end if;
+  ja := nuvi.num(h, p_nome);
+  if ja >= p_teto then return false; end if;
+  update nuvi.habitos
+     set hoje = h || jsonb_build_object(p_nome, ja + 1),
+         contagens = contagens || jsonb_build_object(p_nome, nuvi.num(contagens, p_nome) + 1)
+   where pessoa = p_pessoa;
+  return true;
+end $$;
+
+-- Abriu o app hoje: conta o dia e a sequência de dias seguidos
+create or replace function nuvi.visitar(p_pessoa uuid) returns void
+language plpgsql set search_path = '' as $$
+declare
+  v_hoje date := nuvi.hoje();
+  u date;
+  seq int;
+begin
+  insert into nuvi.habitos (pessoa) values (p_pessoa) on conflict do nothing;
+  select ultimo_dia, sequencia into u, seq from nuvi.habitos where pessoa = p_pessoa for update;
+  if u = v_hoje then return; end if;
+  seq := case when u = v_hoje - 1 then seq + 1 else 1 end;
+  update nuvi.habitos
+     set dias = dias + 1, sequencia = seq, melhor_sequencia = greatest(melhor_sequencia, seq), ultimo_dia = v_hoje
+   where pessoa = p_pessoa;
+end $$;
+
+-- Regras das medalhas. O site tem o mesmo catálogo (nomes e dicas) em docs/assets/conquistas.js.
+create or replace function nuvi.premiar(p_pessoa uuid) returns jsonb
+language plpgsql set search_path = '' as $$
+declare
+  h nuvi.habitos;
+  c jsonb;
+  novas jsonb := '[]'::jsonb;
+  m text;
+  n int;
+begin
+  select * into h from nuvi.habitos where pessoa = p_pessoa;
+  if h.pessoa is null then return novas; end if;
+  c := h.contagens;
+  for m in
+    select x.id from (values
+      ('primeiro_ceu', nuvi.num(c, 'configurou') >= 1),
+      ('seq_3', h.melhor_sequencia >= 3),
+      ('seq_7', h.melhor_sequencia >= 7),
+      ('seq_30', h.melhor_sequencia >= 30),
+      ('dias_10', h.dias >= 10),
+      ('dias_50', h.dias >= 50),
+      ('registro_1', nuvi.num(c, 'registro') >= 1),
+      ('registro_30', nuvi.num(c, 'registro') >= 30),
+      ('registro_100', nuvi.num(c, 'registro') >= 100),
+      ('sem_gasto_3', nuvi.num(c, 'sem_gasto_dia') >= 3),
+      ('conta_1', nuvi.num(c, 'conta_em_dia') >= 1),
+      ('conta_10', nuvi.num(c, 'conta_em_dia') >= 10),
+      ('guarda_chuva', nuvi.num(c, 'meta_nova') >= 1),
+      ('pingo_5', nuvi.num(c, 'guardou_dia') >= 5),
+      ('meta_cheia', nuvi.num(c, 'meta_atingida') >= 1),
+      ('pensou_3', nuvi.num(c, 'posso_comprar_dia') >= 3),
+      ('copia', nuvi.num(c, 'backup') >= 1)
+    ) as x(id, ganhou) where x.ganhou
+  loop
+    insert into nuvi.medalhas (pessoa, medalha, ganha_em) values (p_pessoa, m, nuvi.hoje()) on conflict do nothing;
+    get diagnostics n = row_count;
+    if n > 0 then novas := novas || to_jsonb(m); end if;
+  end loop;
+  return novas;
+end $$;
+
+-- Cada ação do app vira, no máximo, um pouco de hábito por dia
+create or replace function nuvi.registrar(p_pessoa uuid, p_nome text) returns jsonb
+language plpgsql set search_path = '' as $$
+begin
+  case p_nome
+    when 'gasto_novo', 'saldo_conferido' then perform nuvi.contar(p_pessoa, 'registro', 5);
+    when 'sem_gasto' then perform nuvi.contar(p_pessoa, 'registro', 5); perform nuvi.contar(p_pessoa, 'sem_gasto_dia', 1);
+    when 'conta_em_dia' then perform nuvi.contar(p_pessoa, 'conta_em_dia', 10);
+    when 'meta_nova' then perform nuvi.contar(p_pessoa, 'meta_nova', 3);
+    when 'guardou' then perform nuvi.contar(p_pessoa, 'guardou_dia', 1);
+    when 'meta_atingida' then perform nuvi.contar(p_pessoa, 'meta_atingida', 3);
+    when 'posso_comprar' then perform nuvi.contar(p_pessoa, 'posso_comprar_dia', 1);
+    when 'backup' then perform nuvi.contar(p_pessoa, 'backup', 1);
+    when 'configurou' then perform nuvi.contar(p_pessoa, 'configurou', 1);
+    else return '[]'::jsonb;
+  end case;
+  return nuvi.premiar(p_pessoa);
+end $$;
+
+create or replace function nuvi.conquistas(p_pessoa uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object(
+    'dias', coalesce(h.dias, 0),
+    'sequencia', case when h.ultimo_dia >= nuvi.hoje() - 1 then h.sequencia else 0 end,
+    'melhor_sequencia', coalesce(h.melhor_sequencia, 0),
+    'contagens', coalesce(h.contagens, '{}'::jsonb),
+    'fundador', (select f.numero from nuvi.fundadores f where f.pessoa = p_pessoa),
+    'vitorias', coalesce((select jsonb_agg(v.chefe order by v.chefe) from nuvi.vitorias v where v.pessoa = p_pessoa), '[]'::jsonb),
+    'semana', jsonb_build_object('ativa', nuvi.semana_ativa(), 'fim', nuvi.semana_inicio() + 6),
+    'medalhas', coalesce((select jsonb_agg(jsonb_build_object('id', m.medalha, 'em', m.ganha_em) order by m.ganha_em, m.medalha)
+                            from nuvi.medalhas m where m.pessoa = p_pessoa), '[]'::jsonb))
+  from (select 1) um left join nuvi.habitos h on h.pessoa = p_pessoa
+$$;
+
+-- Apelido do Nuvi: igual para o banco sem maiúsculas, acentos ou espaços repetidos
+create or replace function nuvi.chave_apelido(p text) returns text
+language sql immutable set search_path = '' as $$
+  select regexp_replace(translate(lower(trim(coalesce(p, ''))), 'áàâãäåéèêëíìîïóòôõöúùûüçñý', 'aaaaaaeeeeiiiiooooouuuucny'), '\s+', ' ', 'g')
+$$;
+
+-- null = o apelido serve; senão, o motivo
+create or replace function nuvi.apelido_problema(p text) returns text
+language plpgsql immutable set search_path = '' as $$
+declare
+  a text := regexp_replace(trim(coalesce(p, '')), '\s+', ' ', 'g');
+  k text;
+  junto text;
+  leet text;
+begin
+  if length(a) < 3 or length(a) > 20 then return 'tamanho'; end if;
+  if a !~ '^[A-Za-zÀ-ÖØ-öø-ÿ0-9 ._-]+$' then return 'caracteres'; end if;
+  if length(regexp_replace(a, '[^A-Za-zÀ-ÖØ-öø-ÿ]', '', 'g')) < 2 then return 'letras'; end if;
+  k := nuvi.chave_apelido(a);
+  junto := regexp_replace(k, '[ ._-]', '', 'g');
+  if junto ~ '[0-9]{4}' then return 'numero'; end if;            -- parece telefone ou documento
+  if k ~ '(www|http|\.(com|br|net|org|io|app|me|link|ly|gg|tv|xyz)([^a-z]|$))' or junto ~ '(www|http|dotcom|wame|tme)' then return 'link'; end if;
+  leet := translate(junto, '0134578', 'oieastb');
+  if leet ~ '(porra|caralh|buceta|boceta|xoxota|xereca|piroca|merda|bosta|foder|fodase|fodid|arrombad|vagabund|cuzao|otario|babaca|retardad|viado|bicha|sapatao|traveco|macaco|crioulo|nazi|hitler|estupr|pedofil|cacete|punheta|siririca|putinha|putaria|prostitut|desgracad|filhodaput|fdp|vtnc|pqp|vsf|krl|kct)'
+     or k ~ '(^| )(puta|puto|cu|pau|rola|crl|tnc|pinto|bct)( |$)' then
+    return 'proibido';
+  end if;
+  if junto ~ '(admin|moderador|suporte|oficial|mateus|equipenuvi)' or junto = 'nuvi' then return 'reservado'; end if;
+  return null;
+end $$;
+
+-- Aparência: só vale o que a pessoa já desbloqueou (as mesmas regras de docs/assets/conquistas.js)
+create or replace function nuvi.visual_limpo(p_pessoa uuid, v jsonb) returns jsonb
+language plpgsql stable set search_path = '' as $$
+declare
+  meds text[] := array(select medalha from nuvi.medalhas where pessoa = p_pessoa);
+  premium boolean := coalesce((select premium_ate > now() from nuvi.pessoas where id = p_pessoa), false);
+  e text := coalesce(v->>'enfeite', '');
+  b text := coalesce(v->>'brilho', 'classico');
+  m text := coalesce(v->>'medalha', '');
+  f text := coalesce(v->>'efeito', '');
+  premios text[] := array(select c.premio from nuvi.chefes() c join nuvi.vitorias w on w.chefe = c.numero and w.pessoa = p_pessoa);
+begin
+  if not (e = '' or (e = 'laco') or (e = 'flor' and 'registro_1' = any(meds)) or (e = 'estrela' and 'seq_7' = any(meds))
+          or (e = 'coroa' and 'seq_30' = any(meds)) or (e = 'aureola' and 'dias_50' = any(meds)) or (e = 'arcoiris' and 'meta_cheia' = any(meds))
+          or ('enfeite:' || e) = any(premios)) then
+    e := '';
+  end if;
+  if not (b = 'classico' or (b = 'aurora' and 'seq_3' = any(meds)) or (b = 'lua' and 'dias_10' = any(meds))
+          or (b = 'sol' and 'registro_30' = any(meds)) or (b = 'galaxia' and premium) or ('brilho:' || b) = any(premios)) then
+    b := 'classico';
+  end if;
+  if f <> '' and not (('efeito:' || f) = any(premios)) then f := ''; end if;
+  if m <> '' and not (m = any(meds)) then m := ''; end if;
+  return jsonb_build_object('enfeite', e, 'brilho', b, 'medalha', m, 'efeito', f);
+end $$;
+
+create or replace function nuvi.perfil_de(p_pessoa uuid) returns jsonb
+language sql stable set search_path = '' as $$
+  select jsonb_build_object('apelido', p.apelido, 'visual', nuvi.visual_limpo(p_pessoa, p.visual), 'oculto', p.oculto)
+    from nuvi.perfis p where p.pessoa = p_pessoa
+$$;
+
+
 
 -- ---------- funções que o site chama ----------
 
@@ -259,7 +556,9 @@ end $$;
 
 create or replace function public.nuvi_sessao(p_token text, p_abriu boolean default true) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare v_id uuid := nuvi.pessoa_do_token(p_token);
+declare
+  v_id uuid := nuvi.pessoa_do_token(p_token);
+  v_novas jsonb := '[]'::jsonb;
 begin
   if v_id is null then
     return jsonb_build_object('ok', false);
@@ -269,8 +568,15 @@ begin
                    where pessoa = v_id and criado_em > now() - interval '1 day') < 600 then
     insert into nuvi.eventos (pessoa, nome) values (v_id, 'abriu');
   end if;
+  if p_abriu then
+    perform nuvi.visitar(v_id);
+    v_novas := nuvi.premiar(v_id);
+  end if;
   return jsonb_build_object(
     'ok', true,
+    'conquistas', nuvi.conquistas(v_id),
+    'novas', v_novas,
+    'perfil', nuvi.perfil_de(v_id),
     'premium', (select coalesce(premium_ate > now(), false) from nuvi.pessoas where id = v_id),
     'premium_ate', (select premium_ate from nuvi.pessoas where id = v_id),
     'premium_liberado', nuvi.cfg('premium_liberado'),
@@ -293,7 +599,7 @@ begin
     return jsonb_build_object('ok', false);
   end if;
   insert into nuvi.eventos (pessoa, nome) values (v_id, p_nome);
-  return jsonb_build_object('ok', true);
+  return jsonb_build_object('ok', true, 'novas', nuvi.registrar(v_id, p_nome));
 end $$;
 
 create or replace function public.nuvi_erro(p_token text, p_mensagem text, p_pagina text, p_aparelho text) returns jsonb
@@ -354,14 +660,147 @@ language plpgsql security definer set search_path = '' as $$
 declare v_id uuid := nuvi.pessoa_do_token(p_token);
 begin
   if v_id is null then return jsonb_build_object('ok', false); end if;
+  insert into nuvi.apelidos_barrados (chave)
+    select apelido_chave from nuvi.perfis where pessoa = v_id and oculto on conflict do nothing;
   delete from nuvi.erros where pessoa = v_id;
-  delete from nuvi.pessoas where id = v_id;   -- eventos e opiniões caem junto
+  delete from nuvi.pessoas where id = v_id;   -- eventos, opiniões, hábitos, medalhas e perfil caem junto
   if p_visitante is not null then
     delete from nuvi.funil where visitante = p_visitante;
     delete from nuvi.pedidos where visitante = p_visitante;
   end if;
   return jsonb_build_object('ok', true);
 end $$;
+
+-- ---------- comunidade: o Nuvi de cada um (opcional) ----------
+
+-- Dar nome ao Nuvi é entrar na comunidade. O apelido é público; o nome da pessoa nunca vem para cá.
+create or replace function public.nuvi_perfil_salvar(p_token text, p_apelido text, p_visual jsonb default '{}'::jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid := nuvi.pessoa_do_token(p_token);
+  v_apelido text := regexp_replace(trim(coalesce(p_apelido, '')), '\s+', ' ', 'g');
+  v_chave text;
+  v_atual nuvi.perfis;
+  v_problema text;
+  v_numero int;
+begin
+  if v_id is null then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  select * into v_atual from nuvi.perfis where pessoa = v_id for update;
+  if v_atual.pessoa is not null and v_atual.alterado_dia = nuvi.hoje() and v_atual.alteracoes >= 10 then
+    return jsonb_build_object('ok', false, 'motivo', 'espera');
+  end if;
+  v_problema := nuvi.apelido_problema(v_apelido);
+  if v_problema is not null then return jsonb_build_object('ok', false, 'motivo', v_problema); end if;
+  v_chave := nuvi.chave_apelido(v_apelido);
+  if v_chave is distinct from v_atual.apelido_chave and exists (select 1 from nuvi.apelidos_barrados where chave = v_chave) then
+    return jsonb_build_object('ok', false, 'motivo', 'proibido');
+  end if;
+  if exists (select 1 from nuvi.perfis where apelido_chave = v_chave and pessoa <> v_id)
+     or exists (select 1 from nuvi.chefes() c where nuvi.chave_apelido(c.apelido) = v_chave) then
+    return jsonb_build_object('ok', false, 'motivo', 'em_uso');
+  end if;
+  -- quem foi escondido pela moderação não libera o nome antigo trocando de nome
+  if v_atual.oculto and v_atual.apelido_chave <> v_chave then
+    insert into nuvi.apelidos_barrados (chave) values (v_atual.apelido_chave) on conflict do nothing;
+  end if;
+  -- Fundador: quem dá nome ao Nuvi (cria o perfil) durante a primeira semana ganha o próximo número.
+  -- O contador fica numa linha só, travada pelo update: dois pedidos ao mesmo tempo nunca pegam o mesmo número.
+  if v_atual.pessoa is null and nuvi.semana_ativa() and not exists (select 1 from nuvi.fundadores where pessoa = v_id) then
+    update nuvi.config set valor = to_jsonb((valor #>> '{}')::int + 1) where chave = 'fundadores' returning (valor #>> '{}')::int into v_numero;
+    insert into nuvi.fundadores (numero, pessoa) values (v_numero, v_id);
+    insert into nuvi.medalhas (pessoa, medalha, ganha_em) values (v_id, 'fundador', nuvi.hoje()) on conflict do nothing;
+  end if;
+  begin
+    insert into nuvi.perfis (pessoa, apelido, apelido_chave, visual, oculto, alteracoes, alterado_dia)
+    values (v_id, v_apelido, v_chave, nuvi.visual_limpo(v_id, coalesce(p_visual, '{}'::jsonb)),
+            (select moderada from nuvi.pessoas where id = v_id), 1, nuvi.hoje())
+    on conflict (pessoa) do update set
+      apelido = excluded.apelido, apelido_chave = excluded.apelido_chave, visual = excluded.visual,
+      alteracoes = case when nuvi.perfis.alterado_dia = nuvi.hoje() then nuvi.perfis.alteracoes + 1 else 1 end,
+      alterado_dia = nuvi.hoje();
+  exception when unique_violation then
+    return jsonb_build_object('ok', false, 'motivo', 'em_uso');
+  end;
+  return jsonb_build_object('ok', true, 'perfil', nuvi.perfil_de(v_id));
+end $$;
+
+-- Sair da comunidade: o perfil some na hora e o nome fica livre (a não ser que a moderação tenha barrado)
+create or replace function public.nuvi_perfil_sair(p_token text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_id uuid := nuvi.pessoa_do_token(p_token);
+begin
+  if v_id is null then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  insert into nuvi.apelidos_barrados (chave)
+    select apelido_chave from nuvi.perfis where pessoa = v_id and oculto on conflict do nothing;
+  delete from nuvi.perfis where pessoa = v_id;
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- O céu da comunidade: só quem tem um Nuvi com nome vê; só aparece quem entrou e não foi escondido.
+-- Cada item traz só o apelido, a aparência, as medalhas e a posição. Nada de ids, datas, dias ou valores.
+create or replace function public.nuvi_ceu(p_token text, p_pagina int default 1) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid := nuvi.pessoa_do_token(p_token);
+  v_pag int := greatest(1, least(coalesce(p_pagina, 1), 200));
+  v_por constant int := 24;
+  r jsonb;
+begin
+  if v_id is null then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  if not exists (select 1 from nuvi.perfis where pessoa = v_id) then
+    return jsonb_build_object('ok', false, 'motivo', 'sem_perfil');
+  end if;
+  if not nuvi.pode_tentar('ceu', 300, null, interval '15 minutes') then
+    return jsonb_build_object('ok', false, 'motivo', 'espera');
+  end if;
+  perform nuvi.anotar_tentativa('ceu');
+  -- Só pessoas de verdade, que deram nome ao Nuvi e não foram escondidas.
+  -- Cada item: apelido, aparência, medalhas, sequência de dias seguidos e número de Fundador (se tiver).
+  with visiveis as (
+    select p.pessoa, p.apelido, p.id_publico, nuvi.visual_limpo(p.pessoa, p.visual) as visual,
+           coalesce((select jsonb_agg(m.medalha order by m.medalha) from nuvi.medalhas m where m.pessoa = p.pessoa), '[]'::jsonb) as medalhas,
+           coalesce((select case when h.ultimo_dia >= nuvi.hoje() - 1 then h.sequencia else 0 end from nuvi.habitos h where h.pessoa = p.pessoa), 0) as sequencia,
+           (select f.numero from nuvi.fundadores f where f.pessoa = p.pessoa) as fundador
+      from nuvi.perfis p where not p.oculto
+  ),
+  ordem as (
+    select v.*, jsonb_array_length(v.medalhas) as n,
+           row_number() over (order by jsonb_array_length(v.medalhas) desc, v.sequencia desc, v.id_publico) as pos
+      from visiveis v
+  )
+  select jsonb_build_object(
+    'ok', true,
+    'total', (select count(*) from ordem),
+    'pagina', v_pag,
+    'por_pagina', v_por,
+    'minha_posicao', (select pos from ordem where pessoa = v_id),
+    'itens', coalesce((select jsonb_agg(jsonb_build_object('apelido', o.apelido, 'visual', o.visual, 'medalhas', o.medalhas, 'sequencia', o.sequencia,
+                                                            'fundador', o.fundador, 'n', o.n, 'pos', o.pos, 'eu', o.pessoa = v_id) order by o.pos)
+                         from ordem o where o.pos > (v_pag - 1) * v_por and o.pos <= v_pag * v_por), '[]'::jsonb)
+  ) into r;
+  return r;
+end $$;
+
+-- Vencer um chefão: o servidor confere a sequência e as medalhas e guarda a vitória (e o prêmio).
+create or replace function public.nuvi_chefe_vencer(p_token text, p_chefe int) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_id uuid := nuvi.pessoa_do_token(p_token);
+  v_falta jsonb;
+begin
+  if v_id is null then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  if not exists (select 1 from nuvi.chefes() c where c.numero = p_chefe) then return jsonb_build_object('ok', false, 'motivo', 'chefe'); end if;
+  if p_chefe > 1 and not exists (select 1 from nuvi.vitorias where pessoa = v_id and chefe = p_chefe - 1) then
+    return jsonb_build_object('ok', false, 'motivo', 'trancado');
+  end if;
+  v_falta := nuvi.falta_chefe(v_id, p_chefe);
+  if (v_falta->>'sequencia')::int > 0 or jsonb_array_length(v_falta->'medalhas') > 0 then
+    return jsonb_build_object('ok', false, 'motivo', 'falta', 'falta', v_falta);
+  end if;
+  insert into nuvi.vitorias (pessoa, chefe, em) values (v_id, p_chefe, nuvi.hoje()) on conflict do nothing;
+  return jsonb_build_object('ok', true, 'premio', (select c.premio from nuvi.chefes() c where c.numero = p_chefe), 'conquistas', nuvi.conquistas(v_id));
+end $$;
+
 
 -- ---------- administrador ----------
 
@@ -497,10 +936,22 @@ begin
     'opinioes', coalesce((select jsonb_agg(to_jsonb(x) order by x.quando desc) from (
         select texto, nota, criado_em as quando from nuvi.opinioes order by criado_em desc limit 40) x), '[]'::jsonb),
     'ajustes', jsonb_build_object(
+        'semana_inicio', nuvi.semana_inicio(),
+        'semana_fim', nuvi.semana_inicio() + 6,
         'premium_liberado', nuvi.cfg('premium_liberado'),
         'preco', nuvi.cfg('preco'),
         'recado', nuvi.cfg('recado'),
         'link_grupo', nuvi.cfg('link_grupo')),
+    'comunidade', jsonb_build_object(
+        'perfis', (select count(*) from nuvi.perfis),
+        'visiveis', (select count(*) from nuvi.perfis where not oculto),
+        'ocultos', (select count(*) from nuvi.perfis where oculto),
+        'barrados', (select count(*) from nuvi.apelidos_barrados),
+        'com_medalha', (select count(distinct pessoa) from nuvi.medalhas),
+        'fundadores', (select count(*) from nuvi.fundadores),
+        'chefes', coalesce((select jsonb_object_agg(chefe, n) from (select chefe, count(*) as n from nuvi.vitorias group by chefe) v), '{}'::jsonb),
+        'medalhas', coalesce((select jsonb_object_agg(medalha, n) from (
+            select medalha, count(*) as n from nuvi.medalhas group by medalha) m), '{}'::jsonb)),
     'codigos', jsonb_build_object(
         'convites_livres', (select count(*) from nuvi.codigos where tipo = 'convite' and usado_em is null),
         'convites_usados', (select count(*) from nuvi.codigos where tipo = 'convite' and usado_em is not null),
@@ -542,7 +993,7 @@ begin
       if k = 'preco' and (v #>> '{}') !~ '^[0-9]{1,4}(,[0-9]{2})?$' then
         return jsonb_build_object('ok', false, 'motivo', 'preco');
       end if;
-    elsif k = 'premium_liberado' and jsonb_typeof(v) <> 'boolean' then
+    elsif k in ('premium_liberado', 'comecar_semana') and jsonb_typeof(v) <> 'boolean' then
       return jsonb_build_object('ok', false, 'motivo', 'formato');
     end if;
   end loop;
@@ -555,6 +1006,10 @@ begin
       perform nuvi.guardar(k, v);
     end if;
   end loop;
+  -- a primeira semana do céu só começa uma vez
+  if p_ajustes->'comecar_semana' = 'true'::jsonb and nuvi.semana_inicio() is null then
+    perform nuvi.guardar('semana_inicio', to_jsonb(nuvi.hoje()::text));
+  end if;
   return jsonb_build_object('ok', true);
 end $$;
 
@@ -585,6 +1040,50 @@ begin
     saida := saida || codigo;
   end loop;
   return jsonb_build_object('ok', true, 'codigos', to_jsonb(saida));
+end $$;
+
+-- Moderação da comunidade: o painel vê os perfis públicos e pode esconder, mostrar de novo ou remover.
+create or replace function public.nuvi_admin_perfis(p_token text, p_pagina int default 1, p_busca text default '') returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare
+  v_pag int := greatest(1, least(coalesce(p_pagina, 1), 500));
+  v_busca text := nuvi.chave_apelido(left(coalesce(p_busca, ''), 40));
+begin
+  if not nuvi.eh_admin(p_token) then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  return jsonb_build_object('ok', true, 'pagina', v_pag,
+    'total', (select count(*) from nuvi.perfis where v_busca = '' or apelido_chave like '%' || v_busca || '%'),
+    'itens', coalesce((select jsonb_agg(x order by x.ordem) from (
+        select p.id_publico as id, p.apelido, p.oculto, nuvi.visual_limpo(p.pessoa, p.visual) as visual,
+               (select count(*) from nuvi.medalhas m where m.pessoa = p.pessoa) as medalhas,
+               row_number() over (order by p.oculto desc, p.apelido_chave) as ordem
+          from nuvi.perfis p
+         where v_busca = '' or p.apelido_chave like '%' || v_busca || '%'
+         order by p.oculto desc, p.apelido_chave
+         offset (v_pag - 1) * 50 limit 50) x), '[]'::jsonb));
+end $$;
+
+create or replace function public.nuvi_admin_moderar(p_token text, p_perfil uuid, p_acao text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v nuvi.perfis;
+begin
+  if not nuvi.eh_admin(p_token) then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  select * into v from nuvi.perfis where id_publico = p_perfil for update;
+  if v.pessoa is null then return jsonb_build_object('ok', false, 'motivo', 'perfil'); end if;
+  if p_acao = 'ocultar' then
+    update nuvi.perfis set oculto = true where pessoa = v.pessoa;
+    update nuvi.pessoas set moderada = true where id = v.pessoa;
+    insert into nuvi.apelidos_barrados (chave) values (v.apelido_chave) on conflict do nothing;
+  elsif p_acao = 'reexibir' then
+    update nuvi.perfis set oculto = false where pessoa = v.pessoa;
+    update nuvi.pessoas set moderada = false where id = v.pessoa;
+    delete from nuvi.apelidos_barrados where chave = v.apelido_chave;
+  elsif p_acao = 'remover' then
+    insert into nuvi.apelidos_barrados (chave) values (v.apelido_chave) on conflict do nothing;
+    delete from nuvi.perfis where pessoa = v.pessoa;
+  else
+    return jsonb_build_object('ok', false, 'motivo', 'acao');
+  end if;
+  return jsonb_build_object('ok', true);
 end $$;
 
 -- ---------- permissões ----------

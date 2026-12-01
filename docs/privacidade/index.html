@@ -7,10 +7,11 @@
 <link rel="icon" href="../icons/favicon.svg" type="image/svg+xml">
 <link rel="stylesheet" href="../assets/fonte.css">
 <link rel="stylesheet" href="../assets/base.css">
-<style>body{background:#fff}header{border-bottom:1px solid var(--linha);padding:14px 22px}header div{width:min(640px,100%);margin:0 auto}main{width:min(640px,100%);margin:0 auto;padding:32px 22px 60px;display:grid;gap:14px;color:var(--chumbo)}h1,h2{color:var(--tinta)}h2{margin-top:14px;font-size:1.125rem}ul{padding-left:20px;display:grid;gap:6px}</style>
+<meta name="theme-color" content="#0a0e2b">
+<style>body{background:radial-gradient(100% 40% at 50% 0%,#141a4a,var(--noite-1) 70%) fixed,var(--noite-1)}header{border-bottom:1px solid var(--linha);padding:14px 22px}header div{width:min(680px,100%);margin:0 auto}main{width:min(680px,100%);margin:0 auto;padding:36px 22px 70px;display:grid;gap:14px;color:var(--suave);font-size:1.0rem;line-height:1.65}h1,h2{color:var(--tinta)}h1{font-size:2rem}h2{margin-top:18px;font-size:1.1875rem}ul{padding-left:20px;display:grid;gap:6px}b{color:var(--tinta)}.quadro{padding:16px 18px;border-radius:18px;background:rgb(102 198 255 / .07);box-shadow:inset 0 0 0 1px rgb(102 198 255 / .25)}</style>
 </head>
 <body>
-<header><div><span class="logo"><svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101a38"/><path d="M10.500 21.500a4.500 4.500 0 0 1-.4-8.98A6.500 6.500 0 0 1 22.600 11.900a4.800 4.800 0 0 1-.6 9.600z" fill="#fff"/><rect x="8" y="24" width="16" height="2.400" rx="1.200" fill="#ff1f8f"/></svg>Nuvi</span></div></header>
+<header><div><span class="logo"><svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true"><defs><linearGradient id="mg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7cc8ff"/><stop offset=".5" stop-color="#a78bff"/><stop offset="1" stop-color="#ff5fa8"/></linearGradient></defs><rect width="32" height="32" rx="10" fill="url(#mg)"/><path d="M9.2 23.6c-2.7 0-4.5-2-4.5-4.4 0-2.1 1.4-3.8 3.4-4.3C8.6 11.3 11.6 8.5 16 8.5s7.4 2.8 7.9 6.4c2 .5 3.4 2.2 3.4 4.3 0 2.4-1.8 4.4-4.5 4.4z" fill="#fff"/><circle cx="12.6" cy="17.3" r="1.7" fill="#15122b"/><circle cx="19.4" cy="17.3" r="1.7" fill="#15122b"/><path d="M14.6 20.1q1.4 1.2 2.8 0" stroke="#15122b" stroke-width="1.1" fill="none" stroke-linecap="round"/></svg>Nuvi</span></div></header>
 <main>
   <h1>Aviso de privacidade</h1>
   <p>Responsável pelo Nuvi: Mateus. Contato pelo WhatsApp (51) 98194-7979.</p>
@@ -22,12 +23,26 @@
     <li>Um identificador aleatório e registros de uso: que o app foi aberto e quais funções foram usadas, sem valores.</li>
     <li>Falhas técnicas do aplicativo e o tipo de aparelho.</li>
     <li>As opiniões que você escrever e decidir enviar.</li>
+    <li>Contagens de hábitos para as medalhas: em quantos dias você abriu o app, a sequência de dias seguidos e quantas vezes usou cada função (por exemplo, quantas anotações fez). Nunca os valores.</li>
+    <li>As medalhas que você ganhou, os chefões que venceu e a aparência que escolheu para o seu Nuvi.</li>
     <li>Se você ativar o Premium, a data até quando ele vale.</li>
     <li>Quais etapas da página de acesso você passou, ligadas a um identificador aleatório guardado no seu navegador.</li>
     <li>O endereço de internet (IP), por cerca de um dia, só para barrar abusos e tentativas de adivinhar a senha.</li>
   </ul>
-  <p>Esses registros ficam guardados no Supabase, serviço de banco de dados que usamos para o Nuvi funcionar. Registros de uso, respostas do questionário e falhas com mais de 4 meses são apagados periodicamente. Opiniões ficam até você pedir a exclusão ou apagar tudo no app.</p>
+  <p>Esses registros ficam guardados no Supabase, serviço de banco de dados que usamos para o Nuvi funcionar. Registros de uso, respostas do questionário e falhas com mais de 4 meses são apagados periodicamente. As contagens de hábitos, as medalhas e as vitórias ficam enquanto você usar o Nuvi, para não perder o que conquistou. Opiniões ficam até você pedir a exclusão ou apagar tudo no app.</p>
   <p>Ao gerar um convite, o responsável pode anotar para quem ele foi. Essa anotação não é ligada ao que você faz dentro do app.</p>
+  <h2>Céu da comunidade (opcional)</h2>
+  <p>Você só aparece para outras pessoas se der um nome ao seu Nuvi para entrar no céu da comunidade. Sem isso, ninguém vê nada seu.</p>
+  <div class="quadro"><p><b>O que os outros veem, se você entrar:</b></p>
+  <ul>
+    <li>o nome que você deu ao seu Nuvi (não o seu nome);</li>
+    <li>como o seu Nuvi está: enfeite, brilho e efeito;</li>
+    <li>as medalhas, e o número de Fundador, se tiver;</li>
+    <li>a sequência de dias seguidos de uso e a posição no ranking de medalhas.</li>
+  </ul>
+  <p>Ninguém vê valores, contas, gastos, datas, quantas anotações você fez nem o seu nome. Não use o seu nome de verdade no nome do Nuvi.</p></div>
+  <p>Você pode sair do céu quando quiser, com um toque em Meu Nuvi. O perfil some na hora. O responsável pode esconder ou remover nomes que desrespeitem as regras; um nome escondido ou removido não pode ser usado de novo.</p>
+  <p>Os chefões do céu são personagens do jogo, criados pelo Nuvi. Eles não são pessoas.</p>
   <h2>Para que usamos</h2>
   <p>Liberar o acesso, saber se o Nuvi está sendo útil, corrigir erros e melhorar. Não vendemos dados.</p>
   <h2>Anúncios</h2>
@@ -35,7 +50,7 @@
   <h2>WhatsApp</h2>
   <p>Quando você chama no WhatsApp, passamos a ver seu número e o que você escrever. O WhatsApp segue a política dele. Em grupos, outros participantes podem ver o seu número.</p>
   <h2>Seus direitos</h2>
-  <p>Você pode apagar tudo dentro do app, em Mais, Meus dados (com internet, para apagar também o registro no servidor). Se você respondeu o questionário em outro navegador, peça a exclusão dessas respostas pelo WhatsApp. Também pode pedir acesso, correção ou exclusão pelo WhatsApp acima, como prevê a Lei Geral de Proteção de Dados.</p>
+  <p>Você pode apagar tudo dentro do app, em Meu Nuvi, Meus dados (com internet, para apagar também o registro no servidor, as medalhas, as vitórias e o seu Nuvi no céu da comunidade). O número de Fundador não é passado para outra pessoa. Se você respondeu o questionário em outro navegador, peça a exclusão dessas respostas pelo WhatsApp. Também pode pedir acesso, correção ou exclusão pelo WhatsApp acima, como prevê a Lei Geral de Proteção de Dados.</p>
   <p>Uso permitido somente para maiores de 18 anos.</p>
 </main>
 </body>

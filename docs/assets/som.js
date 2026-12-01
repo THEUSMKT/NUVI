@@ -51,7 +51,13 @@
     abrir: () => nota(300, { dur: 0.24, vol: 0.06, ate: 640, ataque: 0.05 }),
     fechar: () => nota(560, { dur: 0.18, vol: 0.05, ate: 280 }),
     nuvem: () => { nota(P[3] * leve(), { dur: 0.13, vol: 0.1, ate: P[5] }); nota(P[1], { quando: 0.09, dur: 0.2, vol: 0.07, ate: P[3] }); },
-    arrasto: (i = 0) => nota(300 + i * 7, { dur: 0.05, vol: 0.05 })
+    arrasto: (i = 0) => nota(300 + i * 7, { dur: 0.05, vol: 0.05 }),
+    // reações do Nuvi: curtinhas e macias
+    risada: () => [0, 1, 2, 3].forEach((i) => nota((P[2 + (i % 2)] * (1 + i * 0.06)) * leve(), { quando: i * 0.075, dur: 0.09, vol: 0.06, ate: P[4] * (1 + i * 0.05) })),
+    pulo: () => nota(260 * leve(), { dur: 0.22, vol: 0.07, ate: 620, ataque: 0.01 }),
+    susto: () => { nota(P[5], { dur: 0.08, vol: 0.06, tipo: "triangle" }); nota(P[1], { quando: 0.07, dur: 0.22, vol: 0.06, ate: P[0] * 0.8, tipo: "triangle" }); },
+    coracao: () => [0, 2, 4].forEach((n, i) => nota(P[n] * 2, { quando: i * 0.06, dur: 0.3, vol: 0.035 })),
+    medalha: () => { [0, 2, 4, 5, 6].forEach((n, i) => { nota(P[n], { quando: i * 0.08, dur: 0.5, vol: 0.085 }); nota(P[n] * 2, { quando: i * 0.08 + 0.02, dur: 0.25, vol: 0.03, tipo: "triangle" }); }); nota(P[6] * 2, { quando: 0.48, dur: 0.9, vol: 0.04 }); }
   };
 
   let tocados = 0;

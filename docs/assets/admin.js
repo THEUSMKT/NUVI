@@ -5,7 +5,7 @@
   const CHAVE = "nuvi_admin";
   let token = null;
   try { token = sessionStorage.getItem(CHAVE); } catch (e) { /* sem armazenamento: pede de novo */ }
-  let dias = 14, serie = "pessoas", tabela = false, d = null, gerados = [], tipoGerado = "convite";
+  let dias = 14, serie = "pessoas", tabela = false, d = null, gerados = [], tipoGerado = "convite", nuviTopo = null, buscaPerfil = "", perfis = null;
 
   const guardarToken = (t) => {
     token = t;
@@ -24,7 +24,8 @@
     arrastou_previsao: "Arrastou a previsão", guardou: "Guardou ou tirou do guarda-chuva", meta_nova: "Abriu guarda-chuva", abriu_premium: "Abriu a tela do Premium",
     quis_premium: "Tocou em Quero o Premium", virou_premium: "Virou Premium", clicou_grupo: "Tocou para entrar no grupo", opiniao: "Mandou opinião",
     lembrete: "Criou lembrete diário", backup: "Fez cópia de segurança", plano_dividas: "Abriu plano de dívidas", resumo_mes: "Abriu resumo do mês",
-    viu_hoje: "Voltou à aba Hoje", viu_contas: "Abriu a aba Contas", viu_guardar: "Abriu a aba Guardar", viu_mais: "Abriu a aba Mais"
+    viu_hoje: "Voltou à aba Hoje", viu_contas: "Abriu a aba Contas", viu_guardar: "Abriu a aba Guardar", viu_mais: "Abriu Meu Nuvi",
+    conta_em_dia: "Pagou conta em dia", meta_atingida: "Encheu um guarda-chuva", entrou_ceu: "Entrou no céu da comunidade", saiu_ceu: "Saiu do céu da comunidade"
   };
   const PERGUNTAS = {
     entrada: ["Como o dinheiro chega", { mes: "Uma vez por mês", semana: "Por semana ou quinzena", varia: "Varia", nada: "Sem renda agora" }],
@@ -37,21 +38,25 @@
   function porta(mensagem) {
     d = null;
     raiz.innerHTML =
-      '<main class="entrada-admin"><section class="lado ceu" data-clima="sol"><span class="logo">' + N.MARCA + 'Nuvi</span><div id="n"></div>' +
+      '<main class="entrada-admin"><section class="lado ceu" data-clima="sol"><div class="estrelas" aria-hidden="true"></div><span class="logo">' + N.MARCA + 'Nuvi</span><div id="n"></div>' +
       '<p class="lado-texto">Acessos, uso, erros e o que melhorar, em um só lugar.</p></section>' +
       '<section class="formulario"><form id="f" novalidate><h1>Entrar no painel</h1><p class="suave">Área restrita ao administrador.</p>' +
       '<label class="campo" for="p"><span>Palavra-chave do administrador</span><input class="entrada" type="password" id="p" autocomplete="current-password"></label>' +
       '<p class="erro-campo" id="e" role="alert">' + esc(mensagem || "") + '</p><button class="botao largo escuro" type="submit">Entrar</button>' +
       (N.api.modo === "demo" ? '<p class="dica">Demonstração: a palavra do painel é <b>' + esc(N.cfg.demoAdmin) + "</b></p>" : "") +
       "</form></section></main>";
-    N.nuvem($("#n"), { humor: "feliz" });
+    const n = N.nuvem($("#n"), { humor: "feliz", seguir: true, rotulo: "Nuvi no painel" });
+    setTimeout(() => { n.reagir("acenar"); n.dizer("Oi, Mateus!"); }, 500);
+    // enquanto digita a senha, o Nuvi tapa os olhos
+    $("#p").addEventListener("input", () => { if ($("#p").value) n.acao("tampar"); else n.parar("tampar"); });
     $("#f").onsubmit = async (ev) => {
       ev.preventDefault();
+      n.parar("tampar");
       try {
         const r = await N.api.adminEntrar($("#p").value);
-        if (!r.ok) { $("#e").textContent = r.motivo === "espera" ? "Muitas tentativas. Espere 15 minutos." : "Palavra incorreta."; N.som.tocar("erro"); return; }
-        guardarToken(r.token); N.som.tocar("sucesso"); carregar();
-      } catch (e) { $("#e").textContent = "Não consegui falar com o servidor. Confira a configuração e a internet."; N.som.tocar("erro"); }
+        if (!r.ok) { $("#e").textContent = r.motivo === "espera" ? "Muitas tentativas. Espere 15 minutos." : "Palavra incorreta."; N.som.tocar("erro"); n.reagir("erro"); return; }
+        guardarToken(r.token); N.som.tocar("sucesso"); n.reagir("comemorar"); setTimeout(carregar, 450);
+      } catch (e) { $("#e").textContent = "Não consegui falar com o servidor. Confira a configuração e a internet."; N.som.tocar("erro"); n.reagir("medo"); }
     };
   }
 
@@ -60,6 +65,7 @@
       const r = await N.api.adminResumo(token, dias);
       if (!r.ok) { guardarToken(null); return porta("Sua sessão acabou. Entre de novo."); }
       d = r;
+      try { perfis = await N.api.adminPerfis(token, 1, buscaPerfil); } catch (e) { perfis = null; }
       desenhar();
     } catch (e) {
       if (!d) porta("Não consegui falar com o servidor. Tente de novo.");
@@ -101,7 +107,7 @@
     const quem = (nome) => (d.recursos.find((r) => r.nome === nome) || {}).pessoas || 0;
     if (ativos >= 10) {
       [["posso_comprar", 25, "Posso comprar?", "Poste no grupo um exemplo: antes de comprar, consulte o Nuvi."],
-        ["lembrete", 15, "Lembrete diário", "Mostre no grupo o caminho: Mais, depois Lembrete diário."],
+        ["lembrete", 15, "Lembrete diário", "Mostre no grupo o caminho: Meu Nuvi, depois Lembrete diário."],
         ["gasto_novo", 50, "anotar gasto", "Reforce que leva 5 segundos no botão rosa. Quem não quiser anotar pode só corrigir o saldo."]
       ].forEach(([n, meta, rotulo, fazer]) => {
         const p = Math.min(100, pct(quem(n), ativos));
@@ -181,7 +187,7 @@
     const cartao = (rotulo, valor, nota) => '<div class="numero"><span>' + rotulo + "</span><b>" + valor + "</b><small>" + nota + "</small></div>";
     const etapas = [["visitou", "Abriu a página"], ["comecou", "Começou o questionário"], ["terminou", "Terminou"], ["aprovado", "Foi aprovado"], ["whatsapp", "Chamou no WhatsApp"], ["entrou", "Entrou no app"], ["configurou", "Montou a previsão"]];
 
-    let h2 = '<header class="topo-admin"><div class="quem"><span class="logo">' + N.MARCA + 'Nuvi</span><h1>Painel</h1></div>' +
+    let h2 = '<header class="topo-admin"><div class="quem"><span class="nuvi-topo-admin" id="nuvi-adm"></span><span class="logo">Nuvi</span><h1>Painel</h1></div>' +
       '<div class="comandos"><div class="troca" role="group" aria-label="Período">' + [7, 14, 30].map((n) => '<button type="button" data-dias="' + n + '" aria-pressed="' + (n === dias) + '">' + n + " dias</button>").join("") +
       '</div><button type="button" class="botao mini claro" id="atualizar">Atualizar</button><button type="button" class="botao mini claro" id="sair">Sair</button></div></header>';
 
@@ -231,6 +237,32 @@
       ? '<ul class="registros">' + d.opinioes.map((o) => '<li><span class="nota n' + (o.nota || 0) + '">' + (["Sem nota", "Não gostou", "Mais ou menos", "Gostando"][o.nota || 0]) + "</span><p>" + esc(o.texto) + "</p><small>" + quandoFoi(o.quando) + "</small></li>").join("") + "</ul>"
       : '<p class="vazio">Ainda ninguém escreveu.</p>') + "</section>";
 
+    const cm = d.comunidade || { perfis: 0, visiveis: 0, ocultos: 0, barrados: 0, com_medalha: 0, fundadores: 0, medalhas: {}, chefes: {} };
+    h2 += '<section class="caixa larga comunidade-adm"><div class="titulo-linha"><h2>Medalhas, chefões e comunidade</h2><span class="suave">Só pessoas: os chefões são personagens do jogo e não entram nestas contas.</span></div>' +
+      '<div class="numeros mini">' + cartao("No céu da comunidade", num(cm.visiveis), num(cm.ocultos) + " escondido(s) · " + num(cm.barrados) + " nome(s) barrado(s)") +
+      cartao("Com pelo menos 1 medalha", num(cm.com_medalha), pctTxt(cm.com_medalha, d.total_pessoas) + " das pessoas") +
+      cartao("Fundadores", num(cm.fundadores), d.ajustes.semana_inicio ? "semana de " + dataCurta(d.ajustes.semana_inicio) + " a " + dataCurta(d.ajustes.semana_fim) : "semana ainda não começou") +
+      cartao("Venceram o 1º chefão", num((cm.chefes || {})[1] || 0), pctTxt((cm.chefes || {})[1] || 0, d.total_pessoas) + " das pessoas") + "</div>" +
+      '<div class="duas-colunas"><div><h3>Medalhas (quantas pessoas têm)</h3>' + deitadas((N.MEDALHAS || []).map((m) => [m.nome, (cm.medalhas || {})[m.id] || 0, pctTxt((cm.medalhas || {})[m.id] || 0, d.total_pessoas)]), Math.max(1, d.total_pessoas)) + "</div>" +
+      "<div><h3>Até onde chegam nos chefões</h3>" + deitadas((N.CHEFES || []).map((c) => [c.numero + ". " + c.apelido, (cm.chefes || {})[c.numero] || 0, ""]), Math.max(1, d.total_pessoas)) + "</div></div></section>";
+
+    const semana = d.ajustes.semana_inicio;
+    h2 += '<section class="caixa semana-adm"><h2>Primeira semana do céu</h2>' + (semana
+      ? '<p>Começou em <b>' + dataCurta(semana) + "</b> e vai até <b>" + dataCurta(d.ajustes.semana_fim) + "</b>. Quem der nome ao Nuvi nesses dias vira Fundador, com número. Depois disso, ninguém mais ganha.</p>"
+      : "<p>Quando você lançar, aperte o botão. Durante 7 dias, quem der nome ao Nuvi ganha a medalha Fundador, com número em ordem. Antes do botão, ninguém ganha e nenhum número é gasto (pode testar à vontade).</p>" +
+        '<button type="button" class="botao" id="comecar-semana">Começar a primeira semana</button><p class="suave" id="semana-aviso">Vai de hoje até ' + dataCurta(M.mais(M.hoje(), 6)) + ".</p>") + "</section>";
+
+    h2 += '<section class="caixa moderacao"><div class="titulo-linha"><h2>Moderação dos Nuvis</h2><span class="suave">' + (perfis && perfis.ok ? num(perfis.total) + " perfil(is)" : "") + '</span></div>' +
+      '<form id="f-busca" class="busca"><input class="entrada" id="busca" placeholder="Buscar nome do Nuvi" value="' + esc(buscaPerfil) + '" aria-label="Buscar nome do Nuvi"><button class="botao mini claro" type="submit">Buscar</button></form>' +
+      (perfis && perfis.ok && perfis.itens.length ? '<ul class="perfis-adm">' + perfis.itens.map((p) =>
+        '<li class="' + (p.oculto ? "oculto" : "") + '">' + (N.nuviMini ? N.nuviMini({ enfeite: p.visual.enfeite, brilho: p.visual.brilho, medalha: p.visual.medalha }) : "") +
+        "<div><b>" + esc(p.apelido) + "</b><small>" + num(p.medalhas) + " medalha(s)" + (p.oculto ? " · escondido" : "") + "</small></div>" +
+        (p.oculto ? '<button type="button" class="botao mini claro" data-moderar="reexibir" data-perfil="' + esc(p.id) + '">Mostrar</button>'
+          : '<button type="button" class="botao mini claro" data-moderar="ocultar" data-perfil="' + esc(p.id) + '">Esconder</button>') +
+        '<button type="button" class="botao mini claro perigo" data-moderar="remover" data-perfil="' + esc(p.id) + '">Remover</button></li>').join("") + "</ul>"
+        : '<p class="vazio">' + (buscaPerfil ? "Nenhum Nuvi com esse nome." : "Ninguém entrou no céu da comunidade ainda.") + "</p>") +
+      '<p class="suave">Esconder tira o Nuvi do céu e barra o nome (mesmo se a pessoa sair e voltar). Remover apaga o perfil e barra o nome; a pessoa pode escolher outro.</p></section>';
+
     h2 += '<section class="caixa"><h2>Gerar códigos</h2><p class="suave">Cada código vale uma única vez. Convite abre o app. Premium soma 1 mês, depois que você confirmar o pagamento.</p>' +
       '<form id="f-cod" class="grade"><div class="duas"><label class="campo"><span>Tipo</span><select class="entrada" id="c-tipo"><option value="convite">Convite de acesso</option><option value="premium">Premium: 1 mês</option></select></label>' +
       '<label class="campo"><span>Quantos</span><input class="entrada" id="c-qtd" type="number" min="1" max="50" value="1"></label></div>' +
@@ -251,16 +283,34 @@
 
     h2 += "</main>";
     raiz.innerHTML = h2;
+    nuviTopo = N.nuvem($("#nuvi-adm"), { humor: d.erros.length ? "preocupado" : "feliz", cena: false, falar: false, rotulo: "Nuvi" });
     colunas();
     ligar();
     window.scrollTo(0, rolagem);
   }
 
+  const dataCurta = (s) => (s ? String(s).slice(8, 10) + "/" + String(s).slice(5, 7) : "");
   function ligar() {
+    if ($("#comecar-semana")) $("#comecar-semana").onclick = (ev) => {
+      const b = ev.currentTarget;
+      if (b.dataset.certeza !== "1") { b.dataset.certeza = "1"; b.textContent = "Confirmar: começar hoje"; setTimeout(() => { if (b.isConnected) { b.dataset.certeza = ""; b.textContent = "Começar a primeira semana"; } }, 4000); return; }
+      salvar({ comecar_semana: true }, "Primeira semana começou. Boa estreia!");
+    };
+    $("#f-busca").onsubmit = async (ev) => { ev.preventDefault(); buscaPerfil = $("#busca").value.trim(); try { perfis = await N.api.adminPerfis(token, 1, buscaPerfil); } catch (e) { /* ok */ } desenhar(); };
+    $$("[data-moderar]").forEach((b) => (b.onclick = async () => {
+      const acao = b.dataset.moderar;
+      if (acao !== "reexibir" && b.dataset.certeza !== "1") { b.dataset.certeza = "1"; b.textContent = acao === "remover" ? "Confirmar remover" : "Confirmar esconder"; return; }
+      try {
+        const r = await N.api.adminModerar(token, b.dataset.perfil, acao);
+        if (!r.ok) { if (r.motivo === "sessao") return porta("Sua sessão acabou. Entre de novo."); N.aviso("Não consegui agora."); return; }
+        N.som.tocar(acao === "reexibir" ? "sucesso" : "fechar"); await carregar();
+        N.aviso(acao === "ocultar" ? "Nuvi escondido." : acao === "remover" ? "Perfil removido e nome barrado." : "Nuvi visível de novo.");
+      } catch (e) { N.aviso("Sem conexão agora."); }
+    }));
     $$("[data-dias]").forEach((b) => (b.onclick = () => { dias = +b.dataset.dias; carregar(); }));
     $$("[data-serie]").forEach((b) => (b.onclick = () => { serie = b.dataset.serie; desenhar(); }));
     $("#tabela").onclick = () => { tabela = !tabela; desenhar(); };
-    $("#atualizar").onclick = async () => { await carregar(); N.aviso("Atualizado."); };
+    $("#atualizar").onclick = async () => { await carregar(); if (nuviTopo) nuviTopo.reagir("pulo"); N.aviso("Atualizado."); };
     $("#sair").onclick = async () => { try { await N.api.adminSair(token); } catch (e) { /* ok */ } guardarToken(null); gerados = []; porta(); };
     if ($("#exemplo")) $("#exemplo").onclick = async () => {
       if (d.exemplo) { await N.api.limpar(); guardarToken(null); porta("Demonstração apagada. Entre de novo."); }
@@ -281,7 +331,7 @@
         botao.disabled = true;
         const r = await N.api.adminCodigos(token, tipoGerado, parseInt($("#c-qtd").value, 10) || 1, $("#c-nota").value.trim());
         if (!r.ok) return porta("Sua sessão acabou. Entre de novo.");
-        gerados = r.codigos; N.som.tocar("festa"); await carregar();
+        gerados = r.codigos; N.som.tocar("festa"); await carregar(); if (nuviTopo) nuviTopo.reagir("festa");
       } catch (e) { N.aviso("Não consegui gerar agora."); N.som.tocar("erro"); $("#f-cod button[type=submit]").disabled = false; }
     };
     const link = window.NUVI_LINK_APP || new URL("../app/", location.href).href.split("#")[0];

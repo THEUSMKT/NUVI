@@ -28,16 +28,23 @@
     adminSair: (t) => rpc("nuvi_admin_sair", { p_token: t }),
     adminResumo: (t, dias) => rpc("nuvi_admin_resumo", { p_token: t, p_dias: dias }),
     adminAjustar: (t, ajustes) => rpc("nuvi_admin_ajustar", { p_token: t, p_ajustes: ajustes }),
-    adminCodigos: (t, tipo, quantos, nota) => rpc("nuvi_admin_codigos", { p_token: t, p_tipo: tipo, p_quantos: quantos, p_nota: nota })
+    adminCodigos: (t, tipo, quantos, nota) => rpc("nuvi_admin_codigos", { p_token: t, p_tipo: tipo, p_quantos: quantos, p_nota: nota }),
+    perfilSalvar: (t, apelido, visual) => rpc("nuvi_perfil_salvar", { p_token: t, p_apelido: apelido, p_visual: visual || {} }),
+    perfilSair: (t) => rpc("nuvi_perfil_sair", { p_token: t }),
+    ceu: (t, pagina) => rpc("nuvi_ceu", { p_token: t, p_pagina: pagina || 1 }),
+    chefeVencer: (t, numero) => rpc("nuvi_chefe_vencer", { p_token: t, p_chefe: numero }),
+    adminPerfis: (t, pagina, busca) => rpc("nuvi_admin_perfis", { p_token: t, p_pagina: pagina || 1, p_busca: busca || "" }),
+    adminModerar: (t, perfil, acao) => rpc("nuvi_admin_moderar", { p_token: t, p_perfil: perfil, p_acao: acao })
   };
 
   /* ---------- demonstração ---------- */
   const CHAVE = "nuvi_demo_banco";
   const vazio = () => ({
     pessoas: [], eventos: [], funil: [], pedidos: [], erros: [], opinioes: [], codigos: [], admin: "", exemplo: false,
-    ajustes: { palavra: N.cfg.demoAcesso, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "" }
+    habitos: {}, medalhas: [], perfis: [], barrados: [], fundadores: [], vitorias: [],
+    ajustes: { palavra: N.cfg.demoAcesso, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "", semana_inicio: null }
   });
-  const ler = () => N.guarda.ler(CHAVE, null) || vazio();
+  const ler = () => Object.assign(vazio(), N.guarda.ler(CHAVE, null) || {});
   const gravar = (b) => N.guarda.por(CHAVE, b);
   const diaDe = (t) => N.motor ? N.motor.iso(new Date(t)) : new Date(t).toISOString().slice(0, 10);
   const mexer = (fn) => { const b = ler(); const r = fn(b); gravar(b); return Promise.resolve(r); };
@@ -59,6 +66,110 @@
   };
   const fim = (p) => Date.parse(p.premium_ate || "") || 0;
   const ativo = (p) => fim(p) > Date.now();
+
+
+  /* ---------- medalhas e comunidade (as mesmas regras do banco) ---------- */
+  const hojeD = () => (N.motor ? N.motor.hoje() : new Date().toISOString().slice(0, 10));
+  const numD = (o, k) => (o && o[k]) || 0;
+  function habD(b, id) {
+    return (b.habitos[id] = b.habitos[id] || { dias: 0, ultimo_dia: null, sequencia: 0, melhor_sequencia: 0, contagens: {}, hoje: {} });
+  }
+  function contarD(b, id, nome, teto) {
+    const h = habD(b, id), d = hojeD();
+    if (h.hoje.dia !== d) h.hoje = { dia: d };
+    if (numD(h.hoje, nome) >= teto) return false;
+    h.hoje[nome] = numD(h.hoje, nome) + 1;
+    h.contagens[nome] = numD(h.contagens, nome) + 1;
+    return true;
+  }
+  function visitarD(b, id) {
+    const h = habD(b, id), d = hojeD();
+    if (h.ultimo_dia === d) return;
+    h.sequencia = h.ultimo_dia === N.motor.mais(d, -1) ? h.sequencia + 1 : 1;
+    h.melhor_sequencia = Math.max(h.melhor_sequencia, h.sequencia);
+    h.dias++; h.ultimo_dia = d;
+  }
+  const REGRAS = [
+    ["primeiro_ceu", (h, c) => numD(c, "configurou") >= 1], ["seq_3", (h) => h.melhor_sequencia >= 3], ["seq_7", (h) => h.melhor_sequencia >= 7],
+    ["seq_30", (h) => h.melhor_sequencia >= 30], ["dias_10", (h) => h.dias >= 10], ["dias_50", (h) => h.dias >= 50],
+    ["registro_1", (h, c) => numD(c, "registro") >= 1], ["registro_30", (h, c) => numD(c, "registro") >= 30], ["registro_100", (h, c) => numD(c, "registro") >= 100],
+    ["sem_gasto_3", (h, c) => numD(c, "sem_gasto_dia") >= 3], ["conta_1", (h, c) => numD(c, "conta_em_dia") >= 1], ["conta_10", (h, c) => numD(c, "conta_em_dia") >= 10],
+    ["guarda_chuva", (h, c) => numD(c, "meta_nova") >= 1], ["pingo_5", (h, c) => numD(c, "guardou_dia") >= 5], ["meta_cheia", (h, c) => numD(c, "meta_atingida") >= 1],
+    ["pensou_3", (h, c) => numD(c, "posso_comprar_dia") >= 3], ["copia", (h, c) => numD(c, "backup") >= 1]
+  ];
+  function premiarD(b, id) {
+    const h = b.habitos[id];
+    if (!h) return [];
+    const novas = [];
+    REGRAS.forEach(([m, regra]) => {
+      if (regra(h, h.contagens) && !b.medalhas.some((x) => x.p === id && x.m === m)) { b.medalhas.push({ p: id, m, em: hojeD() }); novas.push(m); }
+    });
+    return novas;
+  }
+  const TETOS = { gasto_novo: [["registro", 5]], saldo_conferido: [["registro", 5]], sem_gasto: [["registro", 5], ["sem_gasto_dia", 1]],
+    conta_em_dia: [["conta_em_dia", 10]], meta_nova: [["meta_nova", 3]], guardou: [["guardou_dia", 1]], meta_atingida: [["meta_atingida", 3]],
+    posso_comprar: [["posso_comprar_dia", 1]], backup: [["backup", 1]], configurou: [["configurou", 1]] };
+  function registrarD(b, id, nome) {
+    if (!TETOS[nome]) return [];
+    TETOS[nome].forEach(([k, t]) => contarD(b, id, k, t));
+    return premiarD(b, id);
+  }
+  function conquistasD(b, id) {
+    const h = b.habitos[id] || { dias: 0, sequencia: 0, melhor_sequencia: 0, contagens: {}, ultimo_dia: null };
+    const d = hojeD();
+    return {
+      dias: h.dias, sequencia: h.ultimo_dia && h.ultimo_dia >= N.motor.mais(d, -1) ? h.sequencia : 0, melhor_sequencia: h.melhor_sequencia,
+      contagens: Object.assign({}, h.contagens), medalhas: b.medalhas.filter((x) => x.p === id).map((x) => ({ id: x.m, em: x.em })),
+      fundador: ((b.fundadores || []).find((x) => x.p === id) || {}).n || null,
+      vitorias: b.vitorias.filter((v) => v.p === id).map((v) => v.c).sort((x, y) => x - y),
+      semana: { ativa: semanaAtivaD(b), fim: b.ajustes.semana_inicio ? N.motor.mais(b.ajustes.semana_inicio, 6) : null }
+    };
+  }
+  const chaveD = (s) => String(s || "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ");
+  function motivoApelido(a) {
+    a = String(a || "").trim().replace(/\s+/g, " ");
+    if (a.length < 3 || a.length > 20) return "tamanho";
+    if (!/^[A-Za-zÀ-ÖØ-öø-ÿ0-9 ._-]+$/.test(a)) return "caracteres";
+    if (a.replace(/[^A-Za-zÀ-ÖØ-öø-ÿ]/g, "").length < 2) return "letras";
+    const k = chaveD(a), junto = k.replace(/[ ._-]/g, "");
+    if (/[0-9]{4}/.test(junto)) return "numero";
+    if (/(www|http|\.(com|br|net|org|io|app|me|link|ly|gg|tv|xyz)([^a-z]|$))/.test(k) || /(www|http|dotcom|wame|tme)/.test(junto)) return "link";
+    const leet = junto.replace(/[0134578]/g, (c) => ({ 0: "o", 1: "i", 3: "e", 4: "a", 5: "s", 7: "t", 8: "b" }[c]));
+    if (/(porra|caralh|buceta|boceta|xoxota|xereca|piroca|merda|bosta|foder|fodase|fodid|arrombad|vagabund|cuzao|otario|babaca|retardad|viado|bicha|sapatao|traveco|macaco|crioulo|nazi|hitler|estupr|pedofil|cacete|punheta|siririca|putinha|putaria|prostitut|desgracad|filhodaput|fdp|vtnc|pqp|vsf|krl|kct)/.test(leet) ||
+        /(^| )(puta|puto|cu|pau|rola|crl|tnc|pinto|bct)( |$)/.test(k)) return "proibido";
+    if (/(admin|moderador|suporte|oficial|mateus|equipenuvi)/.test(junto) || junto === "nuvi") return "reservado";
+    return null;
+  }
+  function visualD(b, id, v) {
+    v = v || {};
+    const meds = b.medalhas.filter((x) => x.p === id).map((x) => x.m);
+    const p = b.pessoas.find((x) => x.id === id);
+    const tem = (m) => meds.includes(m);
+    let e = v.enfeite || "", br = v.brilho || "classico", m = v.medalha || "", ef = v.efeito || "";
+    const premios = premiosD(b, id);
+    const enf = { "": true, laco: true, flor: tem("registro_1"), estrela: tem("seq_7"), coroa: tem("seq_30"), aureola: tem("dias_50"), arcoiris: tem("meta_cheia") };
+    const bri = { classico: true, aurora: tem("seq_3"), lua: tem("dias_10"), sol: tem("registro_30"), galaxia: !!(p && ativo(p)) };
+    if (!enf[e] && !premios.includes("enfeite:" + e)) e = "";
+    if (!bri[br] && !premios.includes("brilho:" + br)) br = "classico";
+    if (m && !tem(m)) m = "";
+    if (ef && !premios.includes("efeito:" + ef)) ef = "";
+    return { enfeite: e, brilho: br, medalha: m, efeito: ef };
+  }
+  const perfilD = (b, id) => { const x = b.perfis.find((p) => p.p === id); return x ? { apelido: x.apelido, visual: visualD(b, id, x.visual), oculto: x.oculto } : null; };
+  /* chefões: os mesmos de nuvi.chefes() no banco. Para vencer: sequência já feita e todas as medalhas pedidas. */
+  const CHEFES = [[1, "Pinguinho", 1, ["primeiro_ceu"], "enfeite:chapeu"], [2, "Neblinosa", 2, ["primeiro_ceu", "registro_1"], "efeito:brilhinhos"],
+    [3, "Ventania", 3, ["seq_3", "conta_1"], "brilho:menta"], [4, "Trovoada Jr.", 4, ["registro_1", "guarda_chuva", "sem_gasto_3"], "enfeite:fones"],
+    [5, "Granizo", 7, ["seq_7", "pingo_5", "pensou_3"], "efeito:coracoes"], [6, "Arco Sombrio", 10, ["dias_10", "conta_1", "copia", "meta_cheia"], "brilho:ouro"],
+    [7, "Monção", 14, ["registro_30", "conta_10"], "enfeite:cartola"], [8, "Ciclone", 21, ["seq_7", "registro_30", "pingo_5", "sem_gasto_3", "pensou_3"], "efeito:estrelas"],
+    [9, "Tempestade Rainha", 30, ["seq_30", "registro_100", "meta_cheia"], "brilho:neon"], [10, "O Grande Nimbo", 45, ["seq_30", "dias_50", "registro_100", "conta_10", "meta_cheia", "copia"], "efeito:aurora"]];
+  N.CHEFES_REGRAS = CHEFES.map(([numero, apelido, sequencia, medalhas, premio]) => ({ numero, apelido, sequencia, medalhas, premio }));
+  const semanaAtivaD = (b) => !!b.ajustes.semana_inicio && hojeD() >= b.ajustes.semana_inicio && hojeD() < N.motor.mais(b.ajustes.semana_inicio, 7);
+  const premiosD = (b, id) => CHEFES.filter((c) => b.vitorias.some((v) => v.p === id && v.c === c[0])).map((c) => c[4]);
+  function faltaChefeD(b, id, numero) {
+    const c = CHEFES.find((x) => x[0] === numero), h = b.habitos[id] || { melhor_sequencia: 0 };
+    const tem = new Set(b.medalhas.filter((x) => x.p === id).map((x) => x.m));
+    return { sequencia: Math.max(0, c[2] - (h.melhor_sequencia || 0)), medalhas: c[3].filter((m) => !tem.has(m)).sort() };
+  }
 
   function resumoDemo(b, dias) {
     const hoje = diaDe(Date.now());
@@ -116,7 +227,14 @@
       retorno: { d1: retorno(1), d7: retorno(7) },
       por_dia: porDia, recursos, funil, respostas, erros,
       opinioes: [...b.opinioes].reverse().slice(0, 40).map((o) => ({ texto: o.texto, nota: o.nota, quando: o.t })),
-      ajustes: { premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo },
+      ajustes: { semana_inicio: a.semana_inicio || null, semana_fim: a.semana_inicio ? N.motor.mais(a.semana_inicio, 6) : null, premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo },
+      comunidade: {
+        perfis: b.perfis.length, visiveis: b.perfis.filter((x) => !x.oculto).length, ocultos: b.perfis.filter((x) => x.oculto).length, barrados: b.barrados.length,
+        com_medalha: new Set(b.medalhas.map((x) => x.p)).size,
+        fundadores: b.fundadores.length,
+        chefes: b.vitorias.reduce((m, v) => ((m[v.c] = (m[v.c] || 0) + 1), m), {}),
+        medalhas: b.medalhas.reduce((m, x) => ((m[x.m] = (m[x.m] || 0) + 1), m), {})
+      },
       codigos: { convites_livres: cont("convite", false), convites_usados: cont("convite", true), premium_livres: cont("premium", false), premium_usados: cont("premium", true) },
       exemplo: b.exemplo
     };
@@ -145,15 +263,18 @@
       const p = pessoaDe(b, t);
       if (!p) return { ok: false };
       if (abriu) b.eventos.push({ p: p.id, n: "abriu", t: Date.now() });
+      let novas = [];
+      if (abriu) { visitarD(b, p.id); novas = premiarD(b, p.id); }
       const a = b.ajustes;
-      return { ok: true, premium: ativo(p), premium_ate: p.premium_ate || null, premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo };
+      return { ok: true, conquistas: conquistasD(b, p.id), novas, perfil: perfilD(b, p.id), premium: ativo(p), premium_ate: p.premium_ate || null, premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo };
     }),
     evento: (t, nome) => mexer((b) => {
       const p = pessoaDe(b, t);
       if (!p) return { ok: false };
+      if (!/^[a-z][a-z_]{1,39}$/.test(nome || "") || ["entrou", "abriu", "virou_premium"].includes(nome)) return { ok: false };
       b.eventos.push({ p: p.id, n: nome, t: Date.now() });
       if (b.eventos.length > 3000) b.eventos.splice(0, b.eventos.length - 3000);
-      return { ok: true };
+      return { ok: true, novas: registrarD(b, p.id, nome) };
     }),
     erro: (t, mensagem, pagina) => mexer((b) => {
       const p = pessoaDe(b, t);
@@ -180,8 +301,12 @@
       const p = pessoaDe(b, t);
       if (p && v) ["funil", "pedidos"].forEach((k) => (b[k] = b[k].filter((x) => x.v !== v)));
       if (p) {
+        const perfil = b.perfis.find((x) => x.p === p.id);
+        if (perfil && perfil.oculto && !b.barrados.includes(perfil.chave)) b.barrados.push(perfil.chave);
         b.pessoas = b.pessoas.filter((x) => x !== p);
-        ["eventos", "erros", "opinioes"].forEach((k) => (b[k] = b[k].filter((x) => x.p !== p.id)));
+        ["eventos", "erros", "opinioes", "medalhas", "perfis", "vitorias"].forEach((k) => (b[k] = b[k].filter((x) => x.p !== p.id)));
+        delete b.habitos[p.id];
+        b.fundadores.forEach((x) => { if (x.p === p.id) x.p = null; });
       }
       return { ok: !!p };
     }),
@@ -200,7 +325,9 @@
       if (ajustes.link_grupo && !/^https:\/\//i.test(ajustes.link_grupo)) return { ok: false, motivo: "link" };
       if ("preco" in ajustes && !/^[0-9]{1,4}(,[0-9]{2})?$/.test(ajustes.preco)) return { ok: false, motivo: "preco" };
       if (nova !== null) b.ajustes.palavra = nova;
+      if (["premium_liberado", "comecar_semana"].some((k) => k in ajustes && typeof ajustes[k] !== "boolean")) return { ok: false, motivo: "formato" };
       ["premium_liberado", "preco", "recado", "link_grupo"].forEach((k) => { if (k in ajustes) b.ajustes[k] = ajustes[k]; });
+      if (ajustes.comecar_semana === true && !b.ajustes.semana_inicio) b.ajustes.semana_inicio = hojeD();
       return { ok: true };
     }),
     adminCodigos: (t, tipo, quantos, nota) => mexer((b) => {
@@ -208,6 +335,78 @@
       const codigos = Array.from({ length: Math.max(1, Math.min(50, quantos || 1)) }, gerar);
       codigos.forEach((c) => b.codigos.push({ c, tipo, nota, usado: null }));
       return { ok: true, codigos };
+    }),
+    perfilSalvar: (t, apelido, visual) => mexer((b) => {
+      const p = pessoaDe(b, t);
+      if (!p) return { ok: false, motivo: "sessao" };
+      const atual = b.perfis.find((x) => x.p === p.id);
+      if (atual && atual.alterado_dia === hojeD() && atual.alteracoes >= 10) return { ok: false, motivo: "espera" };
+      const nome = String(apelido || "").trim().replace(/\s+/g, " ");
+      const motivo = motivoApelido(nome);
+      if (motivo) return { ok: false, motivo };
+      const k = chaveD(nome);
+      if ((!atual || atual.chave !== k) && b.barrados.includes(k)) return { ok: false, motivo: "proibido" };
+      if (b.perfis.some((x) => x.chave === k && x.p !== p.id) || CHEFES.some((c) => chaveD(c[1]) === k)) return { ok: false, motivo: "em_uso" };
+      if (atual && atual.oculto && atual.chave !== k && !b.barrados.includes(atual.chave)) b.barrados.push(atual.chave);
+      if (!atual && semanaAtivaD(b) && !b.fundadores.some((x) => x.p === p.id)) {
+        b.fundadores.push({ n: b.fundadores.length + 1, p: p.id });
+        b.medalhas.push({ p: p.id, m: "fundador", em: hojeD() });
+      }
+      const novo = atual || { p: p.id, id_publico: N.id(), oculto: !!p.moderada, alteracoes: 0 };
+      Object.assign(novo, { apelido: nome, chave: k, visual: visualD(b, p.id, visual), alteracoes: novo.alterado_dia === hojeD() ? novo.alteracoes + 1 : 1, alterado_dia: hojeD() });
+      if (!atual) b.perfis.push(novo);
+      return { ok: true, perfil: perfilD(b, p.id) };
+    }),
+    perfilSair: (t) => mexer((b) => {
+      const p = pessoaDe(b, t);
+      if (!p) return { ok: false, motivo: "sessao" };
+      const x = b.perfis.find((y) => y.p === p.id);
+      if (x && x.oculto && !b.barrados.includes(x.chave)) b.barrados.push(x.chave);
+      b.perfis = b.perfis.filter((y) => y.p !== p.id);
+      return { ok: true };
+    }),
+    ceu: (t, pagina) => mexer((b) => {
+      const p = pessoaDe(b, t);
+      if (!p) return { ok: false, motivo: "sessao" };
+      if (!b.perfis.some((x) => x.p === p.id)) return { ok: false, motivo: "sem_perfil" };
+      const todos = b.perfis.filter((x) => !x.oculto).map((x) => {
+        const medalhas = b.medalhas.filter((m) => m.p === x.p).map((m) => m.m).sort();
+        const f = b.fundadores.find((y) => y.p === x.p);
+        return { apelido: x.apelido, visual: visualD(b, x.p, x.visual), medalhas, sequencia: conquistasD(b, x.p).sequencia, fundador: f ? f.n : null, n: medalhas.length, eu: x.p === p.id, desempate: x.id_publico };
+      }).sort((a, c) => c.n - a.n || c.sequencia - a.sequencia || (a.desempate < c.desempate ? -1 : 1)).map((x, i) => Object.assign(x, { pos: i + 1 }));
+      todos.forEach((x) => delete x.desempate);
+      const pag = Math.max(1, pagina || 1), por = 24;
+      const eu = todos.find((x) => x.eu);
+      return { ok: true, total: todos.length, pagina: pag, por_pagina: por, minha_posicao: eu ? eu.pos : null, itens: todos.slice((pag - 1) * por, pag * por) };
+    }),
+    chefeVencer: (t, numero) => mexer((b) => {
+      const p = pessoaDe(b, t);
+      if (!p) return { ok: false, motivo: "sessao" };
+      const c = CHEFES.find((x) => x[0] === numero);
+      if (!c) return { ok: false, motivo: "chefe" };
+      if (numero > 1 && !b.vitorias.some((v) => v.p === p.id && v.c === numero - 1)) return { ok: false, motivo: "trancado" };
+      const falta = faltaChefeD(b, p.id, numero);
+      if (falta.sequencia > 0 || falta.medalhas.length) return { ok: false, motivo: "falta", falta };
+      if (!b.vitorias.some((v) => v.p === p.id && v.c === numero)) b.vitorias.push({ p: p.id, c: numero, em: hojeD() });
+      return { ok: true, premio: c[4], conquistas: conquistasD(b, p.id) };
+    }),
+    adminPerfis: (t, pagina, busca) => mexer((b) => {
+      if (!exigeAdmin(b, t)) return SEM;
+      const k = chaveD(busca || "");
+      const lista = b.perfis.filter((x) => !k || x.chave.includes(k)).sort((a, c) => (c.oculto - a.oculto) || (a.chave < c.chave ? -1 : 1));
+      const pag = Math.max(1, pagina || 1);
+      return { ok: true, pagina: pag, total: lista.length, itens: lista.slice((pag - 1) * 50, pag * 50).map((x) => ({ id: x.id_publico, apelido: x.apelido, oculto: x.oculto, visual: visualD(b, x.p, x.visual), medalhas: b.medalhas.filter((m) => m.p === x.p).length })) };
+    }),
+    adminModerar: (t, perfil, acao) => mexer((b) => {
+      if (!exigeAdmin(b, t)) return SEM;
+      const x = b.perfis.find((y) => y.id_publico === perfil);
+      if (!x) return { ok: false, motivo: "perfil" };
+      const pessoa = b.pessoas.find((y) => y.id === x.p);
+      if (acao === "ocultar") { x.oculto = true; if (pessoa) pessoa.moderada = true; if (!b.barrados.includes(x.chave)) b.barrados.push(x.chave); }
+      else if (acao === "reexibir") { x.oculto = false; if (pessoa) pessoa.moderada = false; b.barrados = b.barrados.filter((c) => c !== x.chave); }
+      else if (acao === "remover") { if (!b.barrados.includes(x.chave)) b.barrados.push(x.chave); b.perfis = b.perfis.filter((y) => y !== x); }
+      else return { ok: false, motivo: "acao" };
+      return { ok: true };
     }),
     /* só na demonstração: números inventados para ver o painel cheio, sempre sinalizados */
     exemplo: () => mexer((b) => {
@@ -237,6 +436,15 @@
         const respostas = {};
         Object.entries(escolhas).forEach(([k, l]) => (respostas[k] = l[Math.floor(r() * l.length)]));
         b.pedidos.push({ v: "exq" + i, respostas, aprovado: true, t: agora - Math.floor(r() * 13) * DIA });
+      }
+      // medalhas, chefões e alguns Nuvis no céu, também de exemplo
+      const ids = ["primeiro_ceu", "registro_1", "seq_3", "conta_1", "guarda_chuva", "dias_10", "seq_7", "pensou_3", "copia", "pingo_5", "registro_30"];
+      for (let i = 0; i < 64; i++) {
+        const quantas = Math.floor(r() * r() * ids.length) + (r() < 0.78 ? 1 : 0);
+        ids.slice(0, quantas).forEach((m) => b.medalhas.push({ p: "ex" + i, m, em: hojeD() }));
+        const chefes = Math.floor(r() * r() * 5);
+        for (let c = 1; c <= chefes; c++) b.vitorias.push({ p: "ex" + i, c, em: hojeD() });
+        if (i < 9) b.perfis.push({ p: "ex" + i, id_publico: "ex-perfil-" + i, apelido: "Exemplo " + (i + 1), chave: "exemplo " + (i + 1), visual: {}, oculto: i === 8, alteracoes: 1, alterado_dia: hojeD() });
       }
       b.opinioes.push({ p: "ex1", texto: "Exemplo: queria um aviso um dia antes da conta vencer.", nota: 3, t: agora - DIA });
       b.opinioes.push({ p: "ex2", texto: "Exemplo: não achei onde mudar o valor do salário.", nota: 2, t: agora - 2 * DIA });

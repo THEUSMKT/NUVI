@@ -8,7 +8,7 @@
   let token = N.guarda.ler(K.token, null);
   let dados = N.guarda.ler(K.dados, null);
   let sessao = Object.assign({}, SESSAO_PADRAO, N.guarda.ler(K.sessao, {}));
-  let aba = "hoje", hoje = M.hoje(), nuvi = null, horizonte = 30, ultimaVez = Date.now(), valorAnterior = null;
+  let aba = "hoje", hoje = M.hoje(), nuvi = null, horizonte = 30, ultimaVez = Date.now(), valorAnterior = null, ultimoClimaCeu = null;
 
   // Premium é por mês: vale até a data que o servidor informou, mesmo sem internet
   const fimPremium = () => Date.parse(sessao.premium_ate || "") || 0;
@@ -17,9 +17,18 @@
   const diasDePremium = () => Math.ceil((fimPremium() - Date.now()) / 86400000);
   const dataFim = () => new Date(fimPremium()).toLocaleDateString("pt-BR");
   const temPremium = () => premium() || venceu() || !!sessao.premium_liberado;   // mostra a vitrine
-  const evento = (nome) => { if (token) N.api.evento(token, nome).catch(() => {}); };
+  // cada ação vira um evento (sem valores); o servidor pode devolver medalhas novas
+  const evento = (nome) => {
+    if (!token) return;
+    N.api.evento(token, nome).then((r) => { if (r && r.novas && r.novas.length) celebrarMedalhas(r.novas); }).catch(() => {});
+  };
+  const reagir = (nome) => { if (nuvi) nuvi.reagir(nome); };
+  const conquistas = () => sessao.conquistas || null;
+  const minhasMedalhas = () => new Set(((conquistas() || {}).medalhas || []).map((m) => m.id));
+  const visual = () => Object.assign({ enfeite: "", brilho: "classico", medalha: "" }, (dados && dados.visual) || {});
+  const madrugada = () => { const h = new Date().getHours(); return h >= 0 && h < 5; };
   const salvar = () => { if (!N.guarda.por(K.dados, dados)) N.aviso("Este navegador não está guardando os dados."); };
-  const novosDados = () => ({ v: 1, nome: "", criadoEm: M.hoje(), saldo: 0, rendas: [], contas: [], gastos: [], metas: [], dividas: [], diasVistos: [], tema: "", vistos: {}, configurado: false });
+  const novosDados = () => ({ v: 1, nome: "", criadoEm: M.hoje(), saldo: 0, rendas: [], contas: [], gastos: [], metas: [], dividas: [], diasVistos: [], tema: "", vistos: {}, configurado: false, visual: {} });
 
   N.vigiarErros("app", () => token);
 
@@ -40,7 +49,9 @@
     hoje: '<path d="M7 18h10a4 4 0 0 0 .6-8A6 6 0 0 0 6 11.2 3.4 3.4 0 0 0 7 18z"/>',
     contas: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>',
     guardar: '<path d="M3 12a9 9 0 0 1 18 0zM12 12v7a2.5 2.5 0 0 1-5 0M12 3V2"/>',
-    mais: '<path d="M4 7h16M4 12h16M4 17h10"/>',
+    mais: '<path d="M6.6 18.5c-2.3 0-3.900-1.7-3.900-3.800 0-1.800 1.200-3.300 2.900-3.700C6 7.900 8.600 5.500 12 5.500s6 2.400 6.400 5.500c1.700.4 2.900 1.900 2.900 3.700 0 2.100-1.600 3.800-3.900 3.800z"/><circle cx="9.500" cy="13" r=".6"/><circle cx="14.500" cy="13" r=".6"/>',
+    medalha: '<circle cx="12" cy="14.500" r="5.500"/><path d="M8.500 10L6 3.500h4l2 4 2-4h4L15.500 10M12 12v5"/>',
+    ceu: '<path d="M5 17.500h11a3.500 3.500 0 0 0 .5-7A5 5 0 0 0 7 11.300 3.100 3.100 0 0 0 5 17.500z"/><path d="M18.500 3.500l.5 1.300 1.300.5-1.300.5-.5 1.300-.5-1.300-1.300-.5 1.300-.5z"/>',
     gota: '<path d="M12 3c4 5 6.5 8.5 6.5 11.5a6.5 6.5 0 0 1-13 0C5.500 11.5 8 8 12 3z"/>',
     ok: '<path d="M5 12.5l4.5 4.5L19 7.500"/>',
     lixo: '<path d="M5 7h14M10 7V5h4v2M7 7l1 13h8l1-13"/>',
@@ -50,6 +61,8 @@
     mudo: '<path d="M4 9.5h3.500L12 5.500v13l-4.500-4H4zM16 9.500l5 5M21 9.500l-5 5"/>'
   };
   const logo = () => '<span class="logo">' + N.MARCA + "Nuvi</span>";
+  const ESTRELAS = '<div class="estrelas" aria-hidden="true"></div>';
+  const vestir = (n) => { const v = visual(); n.enfeite(v.enfeite, v.brilho, v.medalha, v.efeito); return n; };
   const TEMAS = [["", "Padrão"], ["crepusculo", "Crepúsculo"], ["oceano", "Oceano"], ["grafite", "Grafite"]];
   const icone = (n) => '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + I[n] + "</svg>";
 
@@ -66,7 +79,8 @@
     document.body.dataset.clima = "nublado";
     document.body.dataset.tema = "";
     raiz.innerHTML =
-      '<main class="ceu cheia"><div class="porta-marca">' + logo() + '<div class="nuvi-porta" id="nuvi-porta"></div></div>' +
+      '<main class="ceu cheia porta">' + ESTRELAS + '<span class="nuvenzinha" style="top:14%;left:8%" aria-hidden="true"></span><span class="nuvenzinha" style="top:30%;right:6%;width:44px;animation-delay:-14s" aria-hidden="true"></span>' +
+      '<div class="porta-marca">' + logo() + '<div class="nuvi-porta" id="nuvi-porta"></div></div>' +
       '<div class="cartao-porta"><h1>Entrar no Nuvi</h1>' +
       '<p class="suave" id="porta-texto">' + (convite ? (noIphoneForaDoIcone() ? "Seu convite chegou. Leia o aviso abaixo antes de entrar." : "Seu convite já está preenchido. É só entrar.") : "Digite a palavra-chave que você recebeu.") + "</p>" +
       '<form id="form-porta" novalidate><label class="campo" for="palavra"><span>Palavra-chave</span>' +
@@ -78,12 +92,24 @@
       (noIphoneForaDoIcone() ? '<p class="dica">No iPhone? Antes de entrar, abra no Safari, toque em <b>Compartilhar</b> e em <b>Adicionar à Tela de Início</b>. Depois abra pelo ícone e digite ' +
         (convite ? "o código <b>" + esc(convite) + "</b>" : "a sua palavra") + ". Assim seus dados não se perdem.</p>" : "") +
       "</div></main>";
-    const n = N.nuvem($("#nuvi-porta"), { humor: "dormindo" });
-    $("#palavra").addEventListener("input", () => { n.humor("tranquilo"); N.som.tocar("tecla", $("#palavra").value.length % 8); });
+    // o Nuvi da porta dá oi, tapa os olhos enquanto a palavra é digitada e comemora quando entra
+    const n = N.nuvem($("#nuvi-porta"), { humor: madrugada() ? "sono" : "feliz", seguir: true, dormir: true, rotulo: "Nuvi na porta de entrada" });
+    setTimeout(() => { n.reagir("acenar"); n.dizer(convite ? "Seu convite chegou!" : "Oi! Qual é a palavra?", 2400); }, 450);
+    const campo = $("#palavra");
+    let tampando = false, espiada = 0;
+    const tampar = () => {
+      if (!campo.value) { if (tampando) { n.parar("tampar"); n.humor("feliz"); tampando = false; } return; }
+      if (!tampando) { tampando = true; n.humor("sorrindo"); n.acao("tampar"); }
+      clearTimeout(espiada);
+      espiada = setTimeout(() => { if (tampando && document.activeElement === campo) n.acao("espiar"); }, 1600);
+    };
+    campo.addEventListener("input", () => { tampar(); N.som.tocar("tecla", campo.value.length % 8); });
+    campo.addEventListener("blur", () => { if (tampando) { n.parar("tampar"); n.humor("feliz"); tampando = false; } });
+    const destampar = () => { clearTimeout(espiada); if (tampando) { n.parar("tampar"); tampando = false; } };
     $("#form-porta").onsubmit = async (e) => {
       e.preventDefault();
       const palavra = $("#palavra").value.trim();
-      if (!palavra) { $("#erro-porta").textContent = "Digite a palavra-chave que você recebeu."; N.som.tocar("erro"); return; }
+      if (!palavra) { $("#erro-porta").textContent = "Digite a palavra-chave que você recebeu."; N.som.tocar("erro"); n.reagir("pensar"); return; }
       const b = $("#form-porta button");
       b.disabled = true;
       N.som.tocar("toque");
@@ -93,17 +119,21 @@
           $("#erro-porta").textContent = r.motivo === "espera"
             ? "Muitas tentativas. Espere 15 minutos e tente de novo."
             : "Palavra-chave não reconhecida. Confira no WhatsApp e tente de novo.";
-          n.humor("preocupado").pular(); N.som.tocar("erro"); b.disabled = false;
+          destampar();
+          n.humor("feliz");
+          if (r.motivo === "espera") n.reagir("pensar"); else { n.reagir("erro"); n.dizer("Hmm, não conheço essa…", 2200); }
+          N.som.tocar("erro"); b.disabled = false;
           return;
         }
         token = r.token;
         N.guarda.por(K.token, token);
         try { history.replaceState(null, "", location.pathname + location.search); } catch (e) { /* ok */ }
-        n.humor("festa").pular(); N.som.tocar("sucesso"); N.som.vibrar([20, 40, 20]);
+        destampar(); n.humor("animado"); n.reagir("comemorar"); N.confete(40); N.som.tocar("sucesso"); N.som.vibrar([20, 40, 20]);
         await atualizarSessao(true).catch(() => {});
-        setTimeout(() => (dados && dados.configurado ? principal() : boasVindas()), 750);
+        setTimeout(() => (dados && dados.configurado ? principal() : boasVindas()), 1150);
       } catch (erro) {
         $("#erro-porta").textContent = "Sem conexão agora. Verifique a internet e tente de novo.";
+        destampar(); n.reagir("medo"); n.dizer("Cadê a internet?", 2200);
         N.som.tocar("erro"); b.disabled = false;
       }
     };
@@ -115,12 +145,14 @@
     let passo = 0, freq = "mensal", lerCampo = null;
     document.body.dataset.clima = "sol";
     raiz.innerHTML =
-      '<main class="boas"><header class="ceu"><div class="topo">' + logo() + '<div class="nuvi-boas" id="nuvi-boas"></div></div>' +
+      '<main class="boas"><header class="ceu">' + ESTRELAS + '<div class="topo">' + logo() + '<div class="nuvi-boas" id="nuvi-boas"></div></div>' +
       '<div class="andamento" id="andamento"><i></i><i></i><i></i><i></i></div><h1 id="titulo" tabindex="-1"></h1><p id="sub"></p></header>' +
       '<form class="corpo-boas" id="form-boas" novalidate><div id="campos"></div><p class="erro-campo" id="erro" role="alert"></p>' +
       '<button class="botao largo" id="seguir" type="submit" data-som="aba">Continuar</button>' +
       '<button class="elo" type="button" id="volta" data-som="apagar">Voltar</button></form></main>';
-    const n = N.nuvem($("#nuvi-boas"), { humor: "feliz" });
+    const n = N.nuvem($("#nuvi-boas"), { humor: "feliz", seguir: true, cena: false, rotulo: "Nuvi te ajudando a começar" });
+    setTimeout(() => n.reagir("acenar"), 300);
+    let animouRenda = false;
 
     function pintar() {
       $$("#andamento i").forEach((el, i) => (el.className = i <= passo ? "feito" : ""));
@@ -131,13 +163,16 @@
       if (passo === 0) {
         $("#titulo").textContent = "Vamos montar sua previsão";
         $("#sub").textContent = "São 4 passos, cerca de 1 minuto.";
-        c.innerHTML = '<label class="campo"><span>Seu nome ou apelido</span><input class="entrada" id="nome" maxlength="24" autocomplete="given-name" value="' + esc(dados.nome) + '"></label>';
+        c.innerHTML = '<label class="campo"><span>Seu nome ou apelido</span><input class="entrada" id="nome" maxlength="24" autocomplete="given-name" value="' + esc(dados.nome) + '"></label><p class="suave">Fica só neste aparelho.</p>';
+        $("#nome").addEventListener("input", () => n.humor($("#nome").value.trim() ? "sorrindo" : "feliz"));
       } else if (passo === 1) {
         $("#titulo").textContent = "Quanto você tem hoje?";
         $("#sub").textContent = "Some conta e carteira. Pode ser aproximado.";
         c.innerHTML = '<label class="campo"><span class="so-leitor">Dinheiro agora</span><input class="entrada grande" id="saldo" placeholder="R$ 0,00"></label>' + marcaVermelho("negativo", dados.saldo < 0);
         const v = N.campoDinheiro($("#saldo"), Math.abs(dados.saldo));
         lerCampo = () => ($("#negativo").checked ? -v() : v());
+        n.humor("atento");
+        $("#negativo").addEventListener("change", () => n.humor($("#negativo").checked ? "preocupado" : "atento"));
       } else if (passo === 2) {
         $("#titulo").textContent = "Quando o dinheiro entra?";
         $("#sub").textContent = "Salário, benefício ou pró-labore: o principal.";
@@ -145,6 +180,8 @@
         freq = r.freq || freq;
         c.innerHTML = camposRenda(r, freq);
         lerCampo = ligarRenda(c, (f) => (freq = f));
+        n.humor("feliz");
+        $("#r-valor").addEventListener("input", () => { if (!animouRenda && parseInt($("#r-valor").dataset.centavos || "0", 10) >= 10000) { animouRenda = true; n.reagir("dinheiro"); } });
       } else {
         $("#titulo").textContent = "Quais contas vêm por aí?";
         $("#sub").textContent = "Toque para adicionar. Dá para incluir mais depois.";
@@ -152,7 +189,7 @@
           c.innerHTML = '<div class="opcoes">' + ["Aluguel", "Luz", "Água", "Internet", "Celular", "Cartão", "Parcela", "Outra"]
             .map((x) => '<button type="button" class="opcao" data-nova="' + x + '">+ ' + x + "</button>").join("") + "</div>" +
             '<ul class="lista">' + dados.contas.map((x) => '<li><div><b>' + esc(x.nome) + "</b><small>vence " + quando(x.inicio) + "</small></div><span>" + R(x.valor) + '</span><button type="button" class="redondo" data-tirar="' + x.id + '" aria-label="Remover ' + esc(x.nome) + '">' + icone("lixo") + "</button></li>").join("") + "</ul>";
-          $$("[data-nova]", c).forEach((b) => (b.onclick = () => formConta(null, b.dataset.nova, pintarContas)));
+          $$("[data-nova]", c).forEach((b) => (b.onclick = () => formConta(null, b.dataset.nova, () => { pintarContas(); n.reagir("pisca"); })));
           $$("[data-tirar]", c).forEach((b) => (b.onclick = () => { dados.contas = dados.contas.filter((x) => x.id !== b.dataset.tirar); salvar(); pintarContas(); }));
         };
         pintarContas();
@@ -163,7 +200,7 @@
     $("#volta").onclick = () => { passo--; pintar(); };
     $("#form-boas").onsubmit = (e) => {
       e.preventDefault();
-      const erro = (t) => { $("#erro").textContent = t; N.som.tocar("erro"); n.humor("atento").pular(); };
+      const erro = (t) => { $("#erro").textContent = t; N.som.tocar("erro"); n.reagir("pensar"); };
       if (passo === 0) {
         dados.nome = $("#nome").value.trim();
         if (!dados.nome) return erro("Escreva um nome ou apelido.");
@@ -181,13 +218,13 @@
         evento("configurou");
         principal();
         N.som.tocar("festa"); N.som.vibrar([20, 60, 30]);
-        nuvi.pular();
+        reagir("festa"); N.confete(70);
         N.aviso("Sua primeira previsão está pronta, " + dados.nome + ".");
         return;
       }
       salvar();
       passo++;
-      n.humor("feliz").pular();
+      n.reagir("ok");
       pintar();
     };
     pintar();
@@ -204,24 +241,26 @@
 
   function principal() {
     hoje = M.hoje();
-    valorAnterior = null;
+    valorAnterior = null; ultimoClimaCeu = null;
     raiz.innerHTML =
       '<div class="app">' +
-      '<header class="ceu palco" id="palco">' +
-      '<div class="topo">' + logo() + '<button type="button" class="icone-botao" id="som" data-som="nao"></button></div>' +
+      '<header class="ceu palco" id="palco">' + ESTRELAS + '<span class="chuva-ceu" aria-hidden="true">' + Array.from({ length: 26 }, (_, i) => '<i style="left:' + ((i * 41) % 104) + "%;height:" + (12 + (i * 7) % 14) + "px;animation-delay:-" + ((i * 0.13) % 0.9).toFixed(2) + 's"></i>').join("") + "</span>" +
+      '<div class="topo">' + logo() + '<div class="topo-acoes"><button type="button" class="chip-medalhas" id="chip-medalhas" aria-label="Minhas medalhas"></button><button type="button" class="icone-botao" id="som" data-som="nao"></button></div></div>' +
       '<div class="resumo-topo"><div class="saudacao"><p id="ola"></p><p class="clima-nome" id="clima"></p></div><div class="nuvi-palco" id="nuvi"></div></div>' +
       '<div class="leitura" aria-live="polite"><p class="legenda" id="legenda"></p><p class="valor" id="valor"></p><p class="explica" id="explica"></p></div>' +
       '<button type="button" class="saldo" id="saldo"></button>' +
       "</header>" +
       '<main class="folha" id="folha"></main>' +
       '<nav class="barra" aria-label="Partes do Nuvi">' +
-      [["hoje", "Hoje"], ["contas", "Contas"], ["gastei", "Gastei"], ["guardar", "Guardar"], ["mais", "Mais"]].map(([id, nome], i) =>
+      [["hoje", "Hoje"], ["contas", "Contas"], ["gastei", "Gastei"], ["guardar", "Guardar"], ["mais", "Meu Nuvi"]].map(([id, nome], i) =>
         id === "gastei"
           ? '<button type="button" class="gastei" id="gastei" data-som="abrir"><span>' + icone("soma") + "</span>Gastei</button>"
           : '<button type="button" data-aba="' + id + '" data-som="aba" data-som-arg="' + i + '">' + icone(id) + nome + "</button>").join("") +
       "</nav></div>";
-    nuvi = N.nuvem($("#nuvi"), { humor: "feliz" });
+    nuvi = vestir(N.nuvem($("#nuvi"), { humor: "feliz", seguir: true, dormir: true, cena: window.innerWidth >= 900, rotulo: "Nuvi, o seu mascote" }));
     $$("[data-aba]").forEach((b) => (b.onclick = () => irPara(b.dataset.aba)));
+    $("#chip-medalhas").onclick = () => irPara("mais");
+    pintarChip();
     $("#gastei").onclick = folhaGasto;
     $("#saldo").onclick = folhaSaldo;
     $("#som").onclick = () => { N.som.alternar(); pintarSom(); };
@@ -232,13 +271,69 @@
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   }
 
+  /* o ritual do dia: na primeira vez que abre no dia, o Nuvi dá bom dia e mostra o caminho até a próxima medalha */
   function verDia() {
     if (!dados.diasVistos.includes(hoje)) {
       dados.diasVistos = dados.diasVistos.concat(hoje).slice(-90);
       salvar();
       const n = M.sequencia(dados.diasVistos, hoje);
-      if ([3, 7, 14, 30, 60].includes(n)) setTimeout(() => { N.som.tocar("festa"); if (nuvi) nuvi.humor("festa").pular(); N.aviso(n + " dias de acompanhamento seguidos."); setTimeout(pintarCeu, 2600); }, 900);
+      const h = new Date().getHours();
+      const oi = (h < 5 ? "Boa madrugada" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite") + ", " + dados.nome + "!";
+      setTimeout(() => {
+        if (!nuvi) return;
+        if ([3, 7, 14, 30, 60].includes(n)) { reagir("festa"); N.aviso(n + " dias seguidos com o Nuvi."); }
+        else { reagir("acenar"); nuvi.dizer(oi, 2600); }
+        const prox = N.proximaMedalha(conquistas());
+        if (prox && n > 1 && ![3, 7, 14, 30, 60].includes(n)) setTimeout(() => N.aviso("Dia " + n + " seguido. Próxima medalha: " + prox.m.nome + "."), 1400);
+      }, 700);
     }
+  }
+
+  function pintarChip() {
+    const b = $("#chip-medalhas");
+    if (!b) return;
+    const t = minhasMedalhas().size;
+    b.innerHTML = '<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">' + I.medalha + "</svg><b>" + t + "</b>";
+    b.setAttribute("aria-label", t + (t === 1 ? " medalha. Abrir Meu Nuvi" : " medalhas. Abrir Meu Nuvi"));
+  }
+
+  /* medalha nova: o Nuvi dança, cai confete e a medalha aparece no meio da tela */
+  let filaMedalhas = [], mostrandoMedalha = false;
+  function celebrarMedalhas(ids) {
+    const c = conquistas() || { medalhas: [], contagens: {} };
+    c.medalhas = c.medalhas || [];
+    ids.forEach((id) => { if (!c.medalhas.some((m) => m.id === id)) c.medalhas.push({ id, em: hoje }); });
+    sessao.conquistas = c; N.guarda.por(K.sessao, Object.assign({}, sessao, { novas: [] }));
+    pintarChip();
+    filaMedalhas = filaMedalhas.concat(ids.filter((id) => N.medalha(id)));
+    if (!mostrandoMedalha) proximaCelebracao();
+    atualizarSessao(false).then(() => { pintarChip(); if (aba === "mais" && !$(".fundo-folha")) pintar(); }).catch(() => {});
+  }
+  function proximaCelebracao() {
+    // espera a pessoa terminar o que está fazendo (janela aberta) antes de comemorar
+    if ($(".fundo-folha")) { mostrandoMedalha = true; setTimeout(proximaCelebracao, 700); return; }
+    const id = filaMedalhas.shift();
+    if (!id) { mostrandoMedalha = false; return; }
+    mostrandoMedalha = true;
+    const m = N.medalha(id), c = conquistas() || {};
+    const el = document.createElement("button");
+    el.type = "button";
+    el.className = "celebra";
+    el.setAttribute("aria-label", "Nova medalha: " + m.nome + ". Toque para ver.");
+    el.innerHTML = '<span class="celebra-raios" aria-hidden="true"></span>' + N.medalhaHTML(id, true, "nova") +
+      '<span class="celebra-texto"><small>Nova medalha!</small><b>' + esc(m.nome) + (id === "fundador" && c.fundador ? " nº " + c.fundador : "") + "</b><span>" + esc(m.como) + "</span></span>";
+    document.body.appendChild(el);
+    N.som.tocar("medalha"); N.som.vibrar([30, 50, 30, 50, 80]); N.confete(90);
+    reagir("festa");
+    let fechou = false;
+    const fechar = (ir) => {
+      if (fechou) return;
+      fechou = true;
+      el.classList.add("saindo");
+      setTimeout(() => { el.remove(); if (ir) { irPara("mais"); folhaMedalha(id); } setTimeout(proximaCelebracao, 300); }, 260);
+    };
+    el.onclick = () => fechar(true);
+    setTimeout(() => fechar(false), 4200);
   }
 
   function irPara(nova) {
@@ -297,7 +392,13 @@
     $("#explica").textContent = explica;
     $("#saldo").innerHTML = "<span>Saldo atual <b>" + R(dados.saldo) + "</b></span><em>Corrigir</em>";
     document.body.dataset.tema = premium() ? dados.tema || "" : "";
-    nuvi.humor(N.humorDoCeu[r.clima]);
+    // de madrugada, com céu tranquilo, o Nuvi fica com sono
+    nuvi.humor(madrugada() && (r.clima === "sol" || r.clima === "nublado") ? "sono" : N.humorDoCeu[r.clima]);
+    if (ultimoClimaCeu && ultimoClimaCeu !== r.clima) {
+      const ordem = ["tempestade", "chuva", "nublado", "sol"], melhor = ordem.indexOf(r.clima) > ordem.indexOf(ultimoClimaCeu);
+      if (r.clima === "tempestade") nuvi.acao("tremer", 1200); else if (melhor) { nuvi.pular(); if (r.clima === "sol") nuvi.efeito("brilhos"); }
+    }
+    ultimoClimaCeu = r.clima;
   }
 
   /* ---------- aba Hoje ---------- */
@@ -345,7 +446,11 @@
       : '<p class="vazio">Nada anotado. Toque em Gastei quando gastar.</p>') + "</section>";
 
     const seq = M.sequencia(dados.diasVistos, hoje);
-    h += '<section class="bloco"><h2>' + seq + (seq === 1 ? " dia" : " dias") + ' de acompanhamento</h2><div class="semana">' +
+    const prox = N.proximaMedalha(conquistas());
+    h += '<section class="bloco ritual"><div class="titulo-linha"><h2><span class="chama" aria-hidden="true"></span>' + seq + (seq === 1 ? " dia" : " dias") + ' de acompanhamento</h2>' +
+      '<button type="button" class="elo" id="ver-medalhas">' + minhasMedalhas().size + " de " + N.MEDALHAS.length + " medalhas</button></div>" +
+      (prox ? '<div class="proxima">' + N.medalhaHTML(prox.m.id, false, "mini") + '<div><b>Próxima: ' + esc(prox.m.nome) + "</b><small>" + esc(prox.m.como) + '</small><div class="progresso fino" aria-hidden="true"><i style="width:' + Math.round(prox.frac * 100) + '%"></i></div></div></div>' : "") +
+      '<div class="semana">' +
       Array.from({ length: 7 }, (_, i) => {
         const d = M.mais(hoje, i - 6), viu = dados.diasVistos.includes(d);
         return '<span class="' + (viu ? "viu" : "") + '"><i></i>' + SEM[M.data(d).getDay()] + "</span>";
@@ -360,17 +465,18 @@
     f.innerHTML = h;
 
     grafico($("#grafico"));
+    $("#ver-medalhas").onclick = () => irPara("mais");
     $$("[data-h]", f).forEach((b) => (b.onclick = () => { horizonte = +b.dataset.h; pintar(); }));
     $("#em-lista").onclick = folhaLista;
     $("#comprar").onclick = folhaComprar;
     $("#sem-gasto").onclick = () => {
       dados.vistos.semGasto = hoje; salvar(); evento("sem_gasto");
-      N.som.tocar("festa"); pintar(); nuvi.humor("festa").pular(); setTimeout(pintarCeu, 2200);
+      N.som.tocar("festa"); pintar(); reagir("festa");
     };
     ligarContas(f);
     $$("[data-apagar]", f).forEach((b) => (b.onclick = () => {
       const g = dados.gastos.find((x) => x.id === b.dataset.apagar);
-      dados.gastos = dados.gastos.filter((x) => x !== g); dados.saldo += g.valor; salvar(); pintar();
+      dados.gastos = dados.gastos.filter((x) => x !== g); dados.saldo += g.valor; salvar(); pintar(); reagir("tristeza");
     }));
     if (esperando) $("#agora-caiu").onclick = () => folhaReceber(esperando);
     if (pedirCopia) {
@@ -484,8 +590,9 @@
       const c = dados.contas.find((x) => x.id === id);
       if (!c || c.pagas.includes(data)) return;
       b.closest("li").classList.add("paga");
-      N.som.tocar("sucesso"); N.som.vibrar([12, 30, 24]); nuvi.pular();
+      N.som.tocar("sucesso"); N.som.vibrar([12, 30, 24]); reagir("ok"); if (nuvi) nuvi.efeito("brilhos");
       c.pagas.push(data); dados.saldo -= c.valor; salvar(); evento("conta_paga");
+      if (data >= hoje) evento("conta_em_dia");
       setTimeout(() => {
         pintar();
         N.aviso(c.nome + " marcada como paga.", [
@@ -559,7 +666,7 @@
           if (!conta) { dados.contas.push(nova); evento("conta_nova"); }
           salvar(); N.som.tocar("sucesso"); N.folha.fechar(); depois();
         };
-        if (conta) $("#c-apagar", m).onclick = () => { dados.contas = dados.contas.filter((c) => c !== conta); salvar(); N.folha.fechar(); depois(); N.aviso("Conta apagada", { rotulo: "Desfazer", fazer: () => { dados.contas.push(conta); salvar(); pintar(); } }); };
+        if (conta) $("#c-apagar", m).onclick = () => { dados.contas = dados.contas.filter((c) => c !== conta); salvar(); N.folha.fechar(); depois(); reagir("tristeza"); N.aviso("Conta apagada", { rotulo: "Desfazer", fazer: () => { dados.contas.push(conta); salvar(); pintar(); } }); };
       });
   }
 
@@ -624,7 +731,8 @@
       const confirmar = (somar) => {
         resolverRenda(o);
         dados.saldo += somar; salvar(); evento("renda_confirmada");
-        N.folha.fechar(); N.som.tocar("festa"); pintar(); nuvi.humor("festa").pular(); setTimeout(pintarCeu, 2200);
+        N.folha.fechar(); N.som.tocar("festa"); pintar(); reagir("dinheiro");
+        if (somar > 0) { N.confete(40); if (nuvi) nuvi.dizer("Caiu! Oba!", 2000); }
       };
       $("#rec-ok", m).onclick = () => confirmar(v());
       $("#rec-ja", m).onclick = () => confirmar(0);
@@ -655,11 +763,16 @@
         $$("[data-cat]", m).forEach((b) => (b.onclick = () => { cat = b.dataset.cat; $$("[data-cat]", m).forEach((x) => x.setAttribute("aria-pressed", x === b)); }));
         const anotar = () => {
           if (!c) return;
+          const antes = M.resumo(dados, hoje).restaHoje;
           const g = { id: N.id(), valor: c, cat, data: hoje };
           dados.gastos.push(g); dados.gastos = dados.gastos.slice(-1500);
           dados.saldo -= c; delete dados.vistos.semGasto; salvar(); evento("gasto_novo");
-          N.folha.fechar(); N.som.tocar("gota"); N.som.vibrar(30); pintar(); nuvi.pular(); chover();
+          N.folha.fechar(); N.som.tocar("gota"); N.som.vibrar(30); pintar(); chover();
           const r = M.resumo(dados, hoje);
+          // gasto pequeno: piscadinha; grande: susto; saldo no vermelho: choro
+          if (dados.saldo < 0) reagir("choro");
+          else if (r.restaHoje < 0 || c >= Math.max(antes, 1) * 0.5) { reagir("susto"); if (nuvi) nuvi.efeito("exclamacao"); }
+          else reagir("pisca");
           N.aviso(r.restaHoje >= 0 ? "Anotado. Ainda dá " + R(r.restaHoje) + " hoje." : "Anotado. Hoje passou do limite.", { rotulo: "Desfazer", fazer: () => { dados.gastos = dados.gastos.filter((x) => x.id !== g.id); dados.saldo += g.valor; salvar(); pintar(); } });
         };
         $("#anotar", m).onclick = anotar;
@@ -700,6 +813,7 @@
       '<button type="button" class="botao largo" id="s-ok" data-som="nao">Salvar saldo</button><p class="suave">Use quando não quiser anotar gasto por gasto.</p>', (m) => {
       const v = N.campoDinheiro($("#s-v", m), Math.abs(dados.saldo));
       $("#s-ok", m).onclick = () => {
+        const antesSaldo = dados.saldo;
         dados.saldo = $("#s-neg", m).checked ? -v() : v();
         // o que foi marcado já está no valor digitado: só registra, sem somar nem descontar
         $$("[data-ja-conta]", m).filter((x) => x.checked).forEach((x) => {
@@ -707,7 +821,8 @@
           if (c && !c.pagas.includes(o.data)) { c.pagas.push(o.data); evento("conta_paga"); }
         });
         $$("[data-ja-renda]", m).filter((x) => x.checked).forEach((x) => resolverRenda(rendas[+x.dataset.jaRenda]));
-        salvar(); evento("saldo_conferido"); N.folha.fechar(); N.som.tocar("sucesso"); pintar(); nuvi.pular();
+        const subiu = dados.saldo >= antesSaldo;
+        salvar(); evento("saldo_conferido"); N.folha.fechar(); N.som.tocar("sucesso"); pintar(); reagir(dados.saldo < 0 ? "choro" : subiu ? "ok" : "pensar");
       };
     });
   }
@@ -727,14 +842,15 @@
           if (!v()) { N.som.tocar("erro"); $("#p-v", m).focus(); return; }
           if ($("#p-n", m)) parcelas = +$("#p-n", m).value;
           const s = M.simular(dados, hoje, v(), parcelas);
-          const T = { cabe: ["Cabe", "feliz", "sucesso", "sol"], aperta: ["Cabe, mas aperta", "atento", "nuvem", "nublado"], nao: ["Agora não cabe", "tempestade", "erro", "tempestade"] }[s.veredito];
+          const T = { cabe: ["Cabe", "sorrindo", "sucesso", "sol"], aperta: ["Cabe, mas aperta", "pensativo", "nuvem", "nublado"], nao: ["Agora não cabe", "preocupado", "erro", "tempestade"] }[s.veredito];
           $("#p-res", m).innerHTML = '<div class="veredito ceu" data-clima="' + T[3] + '"><div class="nuvi-veredito" id="p-nuvi"></div><h3>' + T[0] + "</h3></div>" +
             '<ul class="lista"><li><div><b>Pra gastar por dia</b><small>hoje era ' + R(s.antes.porDia) + "</small></div><span>" + R(s.depois.porDia) + "</span></li>" +
             '<li><div><b>Ponto mais baixo</b><small>' + quando(s.menorDepois.data) + "</small></div><span" + (s.menorDepois.saldo < 0 ? ' class="negativo"' : "") + ">" + R(s.menorDepois.saldo) + "</span></li>" +
             (parcelas > 1 ? "<li><div><b>Cada parcela</b></div><span>" + R(s.parcela) + "</span></li>" : "") + "</ul>" +
             (s.menorAntes.saldo < 0 ? '<p class="suave"><b>Mesmo sem essa compra o dinheiro já ficaria negativo.</b></p>' : "") +
             '<p class="suave">Conta feita com o que está cadastrado aqui' + (s.antes.media ? " e com o seu ritmo de " + R(s.antes.media) + " por dia no próximo mês" : "") + '. A decisão é sua.</p>';
-          N.nuvem($("#p-nuvi", m), { humor: T[1] }).pular();
+          const nv = N.nuvem($("#p-nuvi", m), { humor: T[1], cena: false });
+          nv.reagir(s.veredito === "cabe" ? "pulo" : s.veredito === "aperta" ? "pensar" : "medo");
           N.som.tocar(T[2]); N.som.vibrar(20); evento("posso_comprar");
           $("#p-res", m).scrollIntoView({ behavior: "smooth", block: "nearest" });
         };
@@ -761,7 +877,7 @@
         $("#m-ok", m).onclick = () => {
           const nome = $("#m-nome", m).value.trim();
           if (!nome || !alvo()) { $("#m-erro", m).textContent = "Preencha o nome e o valor."; N.som.tocar("erro"); return; }
-          dados.metas.push({ id: N.id(), nome, alvo: alvo(), guardado: 0 }); salvar(); evento("meta_nova"); N.folha.fechar(); N.som.tocar("sucesso"); pintar();
+          dados.metas.push({ id: N.id(), nome, alvo: alvo(), guardado: 0 }); salvar(); evento("meta_nova"); N.folha.fechar(); N.som.tocar("sucesso"); pintar(); reagir("ok");
         };
       });
     if ($("#meta-premium")) $("#meta-premium").onclick = folhaPremium;
@@ -773,10 +889,11 @@
           const q = v();
           if (!q || (sinal > 0 && q > dados.saldo) || (sinal < 0 && q > g.guardado)) { $("#mv-e", m).textContent = sinal > 0 ? "Use um valor que caiba no saldo (" + R(dados.saldo) + ")." : "Use um valor até " + R(g.guardado) + "."; N.som.tocar("erro"); return; }
           const completou = g.guardado < g.alvo && g.guardado + sinal * q >= g.alvo;
-          g.guardado += sinal * q; dados.saldo -= sinal * q; salvar(); evento("guardou"); N.folha.fechar(); pintar();
-          N.som.tocar(completou ? "festa" : sinal > 0 ? "sucesso" : "gota");
-          nuvi.pular();
-          if (completou) { nuvi.humor("festa"); N.aviso("Meta do guarda-chuva atingida."); setTimeout(pintarCeu, 2600); }
+          g.guardado += sinal * q; dados.saldo -= sinal * q; salvar(); if (sinal > 0) evento("guardou"); N.folha.fechar(); pintar();
+          N.som.tocar(completou ? "festa" : sinal > 0 ? "coracao" : "gota");
+          // guardar: apaixonado; completar: festa com confete; tirar: um pouquinho triste
+          if (completou) { reagir("festa"); N.confete(90); evento("meta_atingida"); N.aviso("Meta do guarda-chuva atingida."); }
+          else reagir(sinal > 0 ? "amor" : "tristeza");
         };
       });
     };
@@ -784,15 +901,40 @@
     $$("[data-tirar]", f).forEach((b) => (b.onclick = () => mover(b.dataset.tirar, -1)));
     $$("[data-fim]", f).forEach((b) => (b.onclick = () => {
       const g = dados.metas.find((x) => x.id === b.dataset.fim);
-      dados.metas = dados.metas.filter((x) => x !== g); dados.saldo += g.guardado; salvar(); pintar();
+      dados.metas = dados.metas.filter((x) => x !== g); dados.saldo += g.guardado; salvar(); pintar(); reagir("tristeza");
       N.aviso("Apagado. O valor voltou ao saldo.", { rotulo: "Desfazer", fazer: () => { dados.metas.push(g); dados.saldo -= g.guardado; salvar(); pintar(); } });
     }));
   }
 
-  /* ---------- aba Mais ---------- */
+  /* ---------- aba Meu Nuvi: perfil, medalhas, chefões, comunidade e ajustes ---------- */
+  const numeroLocal = () => ({
+    sequencia: M.sequencia(dados.diasVistos, hoje), melhor_sequencia: M.sequencia(dados.diasVistos, hoje), dias: dados.diasVistos.length,
+    contagens: {}, medalhas: [], vitorias: []
+  });
+  const cq = () => conquistas() || numeroLocal();
+
   function abaMais(f) {
+    const c = cq(), meds = minhasMedalhas(), perfil = sessao.perfil, vit = new Set(c.vitorias || []);
+    const prox = N.proximaMedalha(c);
+    const chip = (n, rot) => '<div class="numero-nuvi"><b class="num">' + n + "</b><span>" + rot + "</span></div>";
+    const visiveis = N.MEDALHAS.filter((m) => !m.especial || meds.has(m.id) || (c.semana && c.semana.ativa));
+    const ganhas = visiveis.filter((m) => meds.has(m.id)), faltam = visiveis.filter((m) => !meds.has(m.id));
+    const proxChefe = N.CHEFES.find((x) => !vit.has(x.numero));
+    let h = '<section class="perfil-nuvi ceu" data-clima="sol">' + ESTRELAS +
+      '<div class="nuvi-perfil" id="nuvi-perfil"></div>' +
+      '<div class="perfil-info"><p class="perfil-rotulo">' + (perfil ? "No céu como" : "Meu Nuvi") + '</p><h2 class="perfil-nome">' + (perfil ? esc(perfil.apelido) : "Seu Nuvi") + "</h2>" +
+      (c.fundador ? '<p class="selo-fundador">' + N.medalhaHTML("fundador", true, "micro") + "Fundador nº " + c.fundador + "</p>" : "") +
+      '<button type="button" class="botao mini claro" id="x-personalizar">Personalizar</button></div>' +
+      '<div class="numeros-nuvi">' + chip(c.sequencia || 0, "dias seguidos") + chip(c.melhor_sequencia || 0, "melhor sequência") + chip(c.dias || 0, "dias com o Nuvi") + chip((c.contagens || {}).registro || 0, "anotações") + "</div></section>";
+    if (prox) h += '<section class="bloco proxima-bloco"><p class="sobre">Próxima medalha</p><div class="proxima">' + N.medalhaHTML(prox.m.id, false) + "<div><b>" + esc(prox.m.nome) + "</b><small>" + esc(prox.m.como) +
+      (prox.p.meta > 1 ? " " + prox.p.atual + " de " + prox.p.meta + "." : "") + '</small><div class="progresso fino" aria-hidden="true"><i style="width:' + Math.round(prox.frac * 100) + '%"></i></div></div></div></section>';
+    h += '<div class="entradas">' +
+      '<button type="button" class="entrada-jogo chefoes" id="x-chefoes"><span class="ej-ico">' + icone("medalha") + "</span><b>Chefões do céu</b><small>" + vit.size + " de " + N.CHEFES.length + " vencidos" + (proxChefe ? " · próximo: " + esc(proxChefe.apelido) : "") + "</small></button>" +
+      '<button type="button" class="entrada-jogo comunidade" id="x-comunidade"><span class="ej-ico">' + icone("ceu") + "</span><b>Ver os Nuvis dos outros</b><small>" + (perfil ? "você está no céu" : "dê um nome ao seu Nuvi para entrar") + "</small></button></div>";
+    if (c.semana && c.semana.ativa && !perfil && !c.fundador) h += '<section class="bloco aviso-fundador">' + N.medalhaHTML("fundador", true) + "<div><b>Primeira semana do céu</b><small>Dê um nome ao seu Nuvi até " + dataBR(c.semana.fim) + " e ganhe a medalha Fundador, com número.</small></div></section>";
+    h += '<section class="bloco"><div class="titulo-linha"><h2>Medalhas</h2><span class="pct">' + ganhas.length + " de " + visiveis.length + '</span></div><div class="grade-medalhas">' +
+      ganhas.concat(faltam).map((m) => '<button type="button" class="med-botao" data-medalha="' + m.id + '">' + N.medalhaHTML(m.id, meds.has(m.id)) + "<span>" + esc(m.nome) + "</span></button>").join("") + "</div></section>";
     const item = (id, titulo, desc, estrela) => '<li><button type="button" class="linha" id="' + id + '"><div><b>' + titulo + (estrela ? ' <em class="selo">Premium</em>' : "") + "</b><small>" + desc + "</small></div>" + icone("seta") + "</button></li>";
-    let h = "";
     if (premium()) h += '<section class="bloco vitrine-premium"><h3>Premium ativo</h3><p>Vale até ' + dataFim() + '. Sem cobrança automática.</p><button type="button" class="botao mini" id="x-premium">Renovar ou usar código</button></section>';
     else if (venceu()) h += '<section class="bloco vitrine-premium"><h3>Premium vencido</h3><p>Venceu em ' + dataFim() + '.</p><button type="button" class="botao mini" id="x-premium">Renovar</button></section>';
     else if (sessao.premium_liberado) h += '<section class="bloco vitrine-premium"><h3>Nuvi Premium</h3><p>R$ ' + esc(sessao.preco) + ' por mês.</p><button type="button" class="botao mini" id="x-premium">Ver o que inclui</button></section>';
@@ -806,8 +948,14 @@
       item("x-dados", "Meus dados", "cópia de segurança e exclusão") + "</ul></section>";
     h += '<p class="suave centro-texto"><a href="../privacidade/" target="_blank" rel="noopener">Aviso de privacidade</a></p>';
     f.innerHTML = h;
+    const np = vestir(N.nuvem($("#nuvi-perfil"), { humor: "sorrindo", seguir: true, rotulo: "Seu Nuvi" }));
+    void np;
     const liga = (id, fn) => { const el = $("#" + id, f); if (el) el.onclick = fn; };
     const premiumOu = (fn) => () => (premium() ? fn() : folhaPremium());
+    liga("x-personalizar", folhaPersonalizar);
+    liga("x-chefoes", folhaChefoes);
+    liga("x-comunidade", folhaComunidade);
+    $$("[data-medalha]", f).forEach((b) => (b.onclick = () => folhaMedalha(b.dataset.medalha)));
     liga("x-premium", folhaPremium);
     liga("x-comprar", folhaComprar);
     liga("x-dividas", premiumOu(folhaDividas));
@@ -820,6 +968,227 @@
     liga("x-vibra", () => { N.som.alternarVibracao(); pintar(); });
     liga("x-dados", folhaDados);
   }
+  const dataBR = (s) => (s ? M.data(String(s).slice(0, 10)).toLocaleDateString("pt-BR", { day: "numeric", month: "long" }) : "");
+
+  function folhaMedalha(id) {
+    const m = N.medalha(id), c = cq();
+    const ganha = (c.medalhas || []).find((x) => x.id === id);
+    const p = N.progressoMedalha(m, c);
+    N.folha.abrir(m.nome, '<div class="medalha-detalhe">' + N.medalhaHTML(id, !!ganha, "grande" + (ganha ? " nova" : "")) +
+      "<p>" + esc(m.como) + "</p>" +
+      (ganha ? '<p class="ok-texto">' + (id === "fundador" && c.fundador ? "Fundador nº " + c.fundador + ". " : "") + "Você ganhou" + (ganha.em ? " em " + dataBR(ganha.em) : "") + ".</p>"
+        : (p && p.meta > 1 ? '<div class="progresso" aria-hidden="true"><i style="width:' + Math.round((p.atual / p.meta) * 100) + '%"></i></div><p class="suave">' + p.atual + " de " + p.meta + "</p>" : "") +
+          '<p class="suave">' + esc(m.dica) + "</p>") + "</div>");
+  }
+
+  /* personalizar: enfeite, brilho, efeito e a medalha que vai no peito */
+  function folhaPersonalizar() {
+    const c = cq(), meds = minhasMedalhas(), lib = N.premiosLiberados(c), v = visual();
+    const pode = (tipo, o) => !o.id || (!o.precisa && !o.chefe && !o.premium) || (o.precisa && meds.has(o.precisa)) || (o.chefe && lib[tipo].has(o.id)) || (o.premium && premium());
+    const porque = (o) => o.precisa ? "medalha " + N.medalha(o.precisa).nome : o.chefe ? "vencer " + N.chefe(o.chefe).apelido : "Premium";
+    const grupo = (tipo, titulo, lista) => '<fieldset class="escolhas"><legend>' + titulo + '</legend><div class="opcoes">' + lista.map((o) => {
+      const ok = pode(tipo, o);
+      return '<button type="button" class="opcao' + (ok ? "" : " trancada") + '" data-' + tipo + '="' + o.id + '" aria-pressed="' + (v[tipo] === o.id) + '"' + (ok ? "" : ' aria-disabled="true" title="Desbloqueia com ' + esc(porque(o)) + '"') + ">" + esc(o.nome) + (ok ? "" : '<small>' + esc(porque(o)) + "</small>") + "</button>";
+    }).join("") + "</div></fieldset>";
+    const medsOp = [{ id: "", nome: "Nenhuma" }].concat(N.MEDALHAS.filter((m) => meds.has(m.id)).map((m) => ({ id: m.id, nome: m.nome })));
+    N.folha.abrir("Personalizar o Nuvi", '<div class="previa-tema ceu" data-clima="sol"><div class="nuvi-veredito" id="pz-n"></div></div>' +
+      grupo("enfeite", "Enfeite", N.ENFEITES_INFO) + grupo("brilho", "Brilho", N.BRILHOS_INFO) + grupo("efeito", "Efeito", N.EFEITOS_INFO) +
+      grupo("medalha", "Medalha no peito", medsOp) +
+      '<p class="erro-campo" id="pz-e" role="alert"></p><button type="button" class="botao largo" id="pz-ok" data-som="nao">Salvar</button>' +
+      '<p class="suave">Medalhas desbloqueiam enfeites e brilhos. Vencer chefões dá prêmios.</p>', (m) => {
+      const novo = Object.assign({}, v);
+      const n = N.nuvem($("#pz-n", m), { humor: "sorrindo", cena: false });
+      const mostrar = () => { n.enfeite(novo.enfeite, novo.brilho, novo.medalha, novo.efeito); };
+      mostrar();
+      ["enfeite", "brilho", "efeito", "medalha"].forEach((tipo) => $$("[data-" + tipo + "]", m).forEach((b) => (b.onclick = () => {
+        if (b.getAttribute("aria-disabled") === "true") { N.som.tocar("erro"); $("#pz-e", m).textContent = "Esse ainda está trancado: " + b.title.replace("Desbloqueia com ", "desbloqueia com ") + "."; return; }
+        $("#pz-e", m).textContent = "";
+        novo[tipo] = b.dataset[tipo];
+        $$("[data-" + tipo + "]", m).forEach((x) => x.setAttribute("aria-pressed", x === b));
+        mostrar(); n.reagir(tipo === "efeito" ? "pisca" : "pulo"); N.som.tocar("nuvem");
+        if (tipo === "efeito" && novo.efeito) setTimeout(() => n.efeito({ brilhinhos: "brilhos", coracoes: "coracoes", estrelas: "estrelas" }[novo.efeito] || "brilhos"), 200);
+      })));
+      $("#pz-ok", m).onclick = async () => {
+        dados.visual = novo; salvar();
+        if (sessao.perfil && token) {
+          try {
+            const r = await N.api.perfilSalvar(token, sessao.perfil.apelido, novo);
+            if (r.ok) { sessao.perfil = r.perfil; N.guarda.por(K.sessao, sessao); }
+          } catch (e) { /* sem internet: fica no aparelho e vai na próxima vez */ }
+        }
+        N.folha.fechar(); N.som.tocar("sucesso"); if (nuvi) vestir(nuvi).reagir("pulo"); pintar();
+      };
+    });
+  }
+
+  /* ---------- chefões do céu ---------- */
+  const lookChefe = (ch) => ({ humor: ch.humor, enfeite: ch.visual.enfeite || "", brilho: ch.visual.brilho });
+  function folhaChefoes() {
+    const c = cq(), vit = new Set(c.vitorias || []);
+    const atual = N.CHEFES.find((x) => !vit.has(x.numero));
+    N.folha.abrir("Chefões do céu", '<p class="suave">Os chefões são personagens do jogo. Vença um de cada vez com seus hábitos e ganhe prêmios para o seu Nuvi.</p>' +
+      '<ol class="trilha">' + N.CHEFES.map((ch) => {
+        const r = N.chefe(ch.numero), venceu = vit.has(ch.numero), eAtual = atual && atual.numero === ch.numero;
+        const estado = venceu ? '<em class="estado ok">Vencido</em>' : eAtual ? '<em class="estado agora">Desafio atual</em>' : '<em class="estado">Trancado</em>';
+        return '<li class="' + (venceu ? "vencido" : eAtual ? "atual" : "trancado") + '"><button type="button" class="chefe-linha" data-chefe="' + ch.numero + '">' +
+          '<span class="chefe-num">' + ch.numero + "</span>" + N.nuviMini(lookChefe(ch)) +
+          "<div><b>" + esc(ch.apelido) + "</b><small>" + r.sequencia + (r.sequencia === 1 ? " dia" : " dias seguidos") + " · " + r.medalhas.length + (r.medalhas.length === 1 ? " medalha" : " medalhas") + " · prêmio: " + esc(ch.premioNome) + "</small></div>" + estado + "</button></li>";
+      }).join("") + "</ol>", (m) => {
+      $$("[data-chefe]", m).forEach((b) => (b.onclick = () => folhaChefe(+b.dataset.chefe)));
+    });
+  }
+
+  function folhaChefe(n) {
+    const c = cq(), ch = N.chefe(n), vit = new Set(c.vitorias || []);
+    const venceu = vit.has(n), trancado = n > 1 && !vit.has(n - 1);
+    const falta = N.faltaChefe(n, c);
+    const tem = minhasMedalhas();
+    const linha = (ok, titulo, detalhe) => '<li class="' + (ok ? "tem" : "falta") + '"><span class="marca-ok" aria-hidden="true">' + (ok ? "✓" : "") + "</span><div><b>" + titulo + "</b>" + (detalhe ? "<small>" + detalhe + "</small>" : "") + "</div></li>";
+    const seqOk = falta.sequencia === 0;
+    N.folha.abrir(ch.apelido, '<div class="duelo"><div class="duelo-lado"><div class="nuvi-duelo" id="ch-chefe"></div><b>' + esc(ch.apelido) + '</b><small>chefão ' + n + " de " + N.CHEFES.length + "</small></div>" +
+      '<span class="duelo-x" aria-hidden="true">vs</span><div class="duelo-lado"><div class="nuvi-duelo" id="ch-eu"></div><b>' + (sessao.perfil ? esc(sessao.perfil.apelido) : "Seu Nuvi") + "</b><small>você</small></div></div>" +
+      '<p class="fala-chefe">“' + esc(ch.fala) + "” <small>" + esc(ch.jeito) + "</small></p>" +
+      '<h3>Para vencer</h3><ul class="requisitos">' +
+      linha(seqOk, ch.sequencia + (ch.sequencia === 1 ? " dia de uso" : " dias seguidos"), seqOk ? "Você já fez " + (c.melhor_sequencia || 0) + " seguidos." : "Sua melhor sequência: " + (c.melhor_sequencia || 0) + ". Falta" + (falta.sequencia === 1 ? " 1 dia." : "m " + falta.sequencia + " dias.")) +
+      ch.medalhas.map((id) => { const m = N.medalha(id); return linha(tem.has(id), "Medalha " + esc(m.nome), tem.has(id) ? "Você já tem." : esc(m.como) + " " + esc(m.dica)); }).join("") + "</ul>" +
+      '<p class="premio-chefe">Prêmio: <b>' + esc(ch.premioNome) + "</b> para o seu Nuvi.</p>" +
+      (venceu ? '<p class="ok-texto">Você já venceu este chefão.</p>' : trancado ? '<p class="suave">Vença ' + esc(N.chefe(n - 1).apelido) + " primeiro para liberar este desafio.</p>"
+        : '<p class="erro-campo" id="ch-e" role="alert"></p><button type="button" class="botao largo" id="ch-ir" data-som="nao">' + (seqOk && !falta.medalhas.length ? "Vencer o chefão" : "Desafiar mesmo assim") + "</button>") +
+      '<button type="button" class="elo" id="ch-voltar">Ver todos os chefões</button>', (m) => {
+      const nc = N.nuvem($("#ch-chefe", m), Object.assign({ cena: false, falar: false, toque: true }, lookChefe(ch)));
+      const eu = vestir(N.nuvem($("#ch-eu", m), { humor: "atento", cena: false, falar: false }));
+      $("#ch-voltar", m).onclick = folhaChefoes;
+      const ir = $("#ch-ir", m);
+      if (!ir) return;
+      ir.onclick = async () => {
+        ir.disabled = true;
+        try {
+          const r = await N.api.chefeVencer(token, n);
+          if (r.ok) {
+            sessao.conquistas = r.conquistas; N.guarda.por(K.sessao, sessao); pintarChip();
+            nc.reagir("tristeza"); eu.reagir("festa"); N.confete(110); N.som.tocar("medalha"); N.som.vibrar([30, 50, 30, 50, 90]);
+            ir.outerHTML = '<div class="vitoria"><b>Você venceu ' + esc(ch.apelido) + "!</b><span>Prêmio liberado: " + esc(ch.premioNome) + '.</span><button type="button" class="botao largo" id="ch-usar">Usar no meu Nuvi</button></div>';
+            $("#ch-usar", m).onclick = () => {
+              const [tipo, id] = ch.premio.split(":");
+              dados.visual = Object.assign(visual(), { [tipo]: id }); salvar();
+              if (sessao.perfil) N.api.perfilSalvar(token, sessao.perfil.apelido, dados.visual).then((x) => { if (x.ok) { sessao.perfil = x.perfil; N.guarda.por(K.sessao, sessao); } }).catch(() => {});
+              N.folha.fechar(); if (nuvi) vestir(nuvi).reagir("festa"); pintar();
+            };
+            if (aba === "mais") setTimeout(() => { if (!$(".fundo-folha")) pintar(); }, 50);
+            return;
+          }
+          const fl = r.falta || falta;
+          $("#ch-e", m).textContent = r.motivo === "falta" ? "Ainda não deu: " + [fl.sequencia ? "falta" + (fl.sequencia === 1 ? " 1 dia seguido" : "m " + fl.sequencia + " dias seguidos") : "", fl.medalhas.length ? "faltam " + fl.medalhas.map((id) => N.medalha(id).nome).join(", ") : ""].filter(Boolean).join(" e ") + "." : r.motivo === "trancado" ? "Vença o chefão anterior primeiro." : "Não consegui agora.";
+          nc.reagir("risada"); eu.reagir("pensar"); N.som.tocar("erro");
+        } catch (e) { $("#ch-e", m).textContent = "Sem conexão agora. Tente de novo."; eu.reagir("medo"); }
+        ir.disabled = false;
+      };
+    });
+  }
+
+  /* ---------- comunidade: ver os Nuvis dos outros (opcional) ---------- */
+  function folhaComunidade() {
+    if (!sessao.perfil) return folhaNomear();
+    N.folha.abrir("Céu da comunidade", '<div id="cm" class="comunidade"><p class="suave">Carregando o céu…</p></div>', (m) => carregarCeu(m, 1));
+  }
+
+  function folhaNomear(depois) {
+    const c = cq();
+    N.folha.abrir("Ver os Nuvis dos outros",
+      '<div class="nomear-topo"><div class="nuvi-veredito" id="nm-n"></div></div>' +
+      "<p>Para entrar no céu da comunidade, dê um nome ao seu Nuvi. É esse nome que os outros veem.</p>" +
+      '<div class="consentimento-ceu"><b>O que os outros veem</b><ul><li>O nome do seu Nuvi</li><li>Como ele está (enfeite, brilho e efeito)</li><li>As medalhas</li><li>A sequência de dias seguidos</li></ul>' +
+      "<p>Ninguém vê valores, contas, gastos, datas nem o seu nome. Você pode sair quando quiser, com um toque.</p></div>" +
+      (c.semana && c.semana.ativa ? '<p class="aviso-fundador mini">' + N.medalhaHTML("fundador", true, "micro") + "Primeira semana do céu: quem der nome até " + dataBR(c.semana.fim) + " vira Fundador, com número.</p>" : "") +
+      '<label class="campo"><span>Nome do seu Nuvi</span><input class="entrada" id="apelido" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" placeholder="Ex.: Nuvem de Algodão"></label>' +
+      '<p class="suave">Não use o seu nome de verdade. Invente um nome só para o seu Nuvi.</p>' +
+      '<p class="erro-campo" id="apelido-e" role="alert"></p><button type="button" class="botao largo" id="entrar-ceu" data-som="nao">Dar nome e entrar no céu</button>', (m) => {
+      const n = vestir(N.nuvem($("#nm-n", m), { humor: "feliz", cena: false }));
+      $("#apelido", m).addEventListener("input", () => { n.humor($("#apelido", m).value.trim().length >= 3 ? "sorrindo" : "feliz"); });
+      $("#entrar-ceu", m).onclick = async () => {
+        const nome = $("#apelido", m).value.trim().replace(/\s+/g, " ");
+        const problema = N.problemaApelido(nome, dados.nome);
+        if (problema) { $("#apelido-e", m).textContent = problema; N.som.tocar("erro"); n.reagir("pensar"); return; }
+        const b = $("#entrar-ceu", m);
+        b.disabled = true;
+        try {
+          const r = await N.api.perfilSalvar(token, nome, visual());
+          if (!r.ok) { $("#apelido-e", m).textContent = N.MOTIVOS_APELIDO[r.motivo] || "Não deu para usar esse nome."; N.som.tocar("erro"); n.reagir("erro"); b.disabled = false; return; }
+          sessao.perfil = r.perfil; N.guarda.por(K.sessao, sessao);
+          evento("entrou_ceu");
+          n.reagir("festa"); N.som.tocar("festa"); N.confete(60);
+          await atualizarSessao(false).catch(() => {});
+          const novas = (sessao.conquistas && sessao.conquistas.fundador) ? ["fundador"] : [];
+          setTimeout(() => { folhaComunidade(); if (novas.length && !$(".celebra")) { filaMedalhas = filaMedalhas.concat(novas); if (!mostrandoMedalha) proximaCelebracao(); } if (depois) depois(); }, 900);
+        } catch (e) { $("#apelido-e", m).textContent = "Sem conexão agora. Tente de novo."; n.reagir("medo"); b.disabled = false; }
+      };
+    });
+  }
+
+  async function carregarCeu(m, pagina, anteriores) {
+    const area = $("#cm", m);
+    let r;
+    try { r = await N.api.ceu(token, pagina); } catch (e) { area.innerHTML = '<p class="vazio">Sem conexão agora. O céu aparece quando a internet voltar.</p>'; return; }
+    if (!r.ok) {
+      if (r.motivo === "sem_perfil") { sessao.perfil = null; N.guarda.por(K.sessao, sessao); return folhaNomear(); }
+      area.innerHTML = '<p class="vazio">' + (r.motivo === "espera" ? "Muita gente olhando o céu agora. Tente daqui a pouco." : "Não consegui abrir o céu agora.") + "</p>";
+      return;
+    }
+    const itens = (anteriores || []).concat(r.itens);
+    const meu = itens.find((x) => x.eu);
+    const sozinho = r.total <= 1;
+    const flutuam = itens.slice(0, 9);
+    area.innerHTML =
+      '<div class="ceu-comunidade ceu" data-clima="sol">' + ESTRELAS + flutuam.map((x, i) =>
+        '<button type="button" class="nuvi-flutua" data-i="' + i + '" style="--x:' + [50, 18, 82, 33, 67, 10, 90, 42, 58][i] + "%;--y:" + [34, 20, 22, 62, 60, 52, 50, 82, 84][i] + "%;--d:" + (i * 0.7).toFixed(1) + 's" aria-label="' + esc(x.apelido) + ", " + x.n + ' medalhas">' +
+        N.nuviMini({ enfeite: x.visual.enfeite, brilho: x.visual.brilho, medalha: x.visual.medalha, efeito: x.visual.efeito, humor: x.eu ? "sorrindo" : "feliz" }) + "<span>" + esc(x.apelido) + "</span></button>").join("") + "</div>" +
+      (sessao.perfil && sessao.perfil.oculto ? '<p class="aviso-moderacao">Seu Nuvi foi escondido pela moderação e não aparece para os outros.</p>' : "") +
+      (meu ? '<p class="minha-pos">Você está em <b>' + meu.pos + "º</b> lugar</p>" : "") +
+      (sozinho ? '<p class="vazio">Você é um dos primeiros no céu. Quando mais pessoas derem nome ao Nuvi, elas aparecem aqui. Enquanto isso, que tal desafiar os chefões?</p>' : "") +
+      '<ol class="ranking">' + itens.map((x, i) => '<li class="' + (x.eu ? "eu" : "") + '"><button type="button" class="rank-linha" data-i="' + i + '"><span class="rank-pos num">' + x.pos + "</span>" +
+        N.nuviMini({ enfeite: x.visual.enfeite, brilho: x.visual.brilho, medalha: x.visual.medalha, efeito: x.visual.efeito }) +
+        "<div><b>" + esc(x.apelido) + (x.eu ? ' <em class="tag-eu">você</em>' : "") + "</b><small>" + (x.fundador ? "Fundador nº " + x.fundador + " · " : "") + '<span class="chama-mini" aria-hidden="true"></span>' + x.sequencia + (x.sequencia === 1 ? " dia seguido" : " dias seguidos") + "</small></div>" +
+        '<span class="rank-meds num">' + x.n + "<small>medalhas</small></span></button></li>").join("") + "</ol>" +
+      (itens.length < r.total ? '<button type="button" class="botao largo claro" id="cm-mais">Ver mais</button>' : "") +
+      '<div class="sair-ceu"><p class="suave">Seu Nuvi aparece como <b>' + esc(sessao.perfil ? sessao.perfil.apelido : "") + '</b>. Os outros veem só o nome do Nuvi, a aparência, as medalhas e a sequência.</p><button type="button" class="elo perigo" id="sair-ceu">Sair do céu</button></div>';
+    $$("[data-i]", area).forEach((b) => (b.onclick = () => folhaOutroNuvi(itens[+b.dataset.i])));
+    if ($("#cm-mais", area)) $("#cm-mais", area).onclick = () => carregarCeu(m, pagina + 1, itens);
+    $("#sair-ceu", area).onclick = async () => {
+      const antes = sessao.perfil;
+      try {
+        const r2 = await N.api.perfilSair(token);
+        if (!r2.ok) throw new Error("recusado");
+        sessao.perfil = null; N.guarda.por(K.sessao, sessao); evento("saiu_ceu");
+        N.folha.fechar(); reagir("tristeza"); pintar();
+        N.aviso("Você saiu do céu. Seu Nuvi não aparece mais para ninguém.", { rotulo: "Voltar", fazer: async () => {
+          const r3 = await N.api.perfilSalvar(token, antes.apelido, visual()).catch(() => ({ ok: false }));
+          if (r3.ok) { sessao.perfil = r3.perfil; N.guarda.por(K.sessao, sessao); pintar(); } else N.aviso("Não deu para voltar com o mesmo nome.");
+        } });
+      } catch (e) { N.aviso("Sem conexão agora. Tente sair de novo com internet."); }
+    };
+  }
+
+  /* o Nuvi de outra pessoa: só o nome do Nuvi, a aparência, a sequência e as medalhas, comparadas com as suas */
+  function folhaOutroNuvi(x) {
+    const meus = minhasMedalhas(), dele = new Set(x.medalhas);
+    const faltaMim = N.MEDALHAS.filter((m) => dele.has(m.id) && !meus.has(m.id));
+    const ambos = N.MEDALHAS.filter((m) => dele.has(m.id) && meus.has(m.id));
+    const soEu = N.MEDALHAS.filter((m) => meus.has(m.id) && !dele.has(m.id));
+    const lista = (ms, comoFazer) => '<ul class="lista-medalhas">' + ms.map((m) => "<li>" + N.medalhaHTML(m.id, true, "mini") + "<div><b>" + esc(m.nome) + "</b>" +
+      (comoFazer ? "<small>" + (m.especial ? esc(m.dica) : esc(m.como) + " " + esc(m.dica)) + "</small>" : "") + "</div></li>").join("") + "</ul>";
+    N.folha.abrir(x.apelido, '<div class="outro-topo ceu" data-clima="sol">' + ESTRELAS + '<div class="nuvi-veredito" id="on-n"></div></div>' +
+      '<div class="outro-info"><h3>' + esc(x.apelido) + (x.eu ? ' <em class="tag-eu">você</em>' : "") + "</h3><p>" + (x.fundador ? "Fundador nº " + x.fundador + " · " : "") + x.pos + "º lugar · " + x.sequencia + (x.sequencia === 1 ? " dia seguido" : " dias seguidos") + " · " + x.n + " medalhas</p></div>" +
+      (x.eu ? "" :
+        "<h3>" + (faltaMim.length ? "Tem e você ainda não (" + faltaMim.length + ")" : "Você já tem todas as medalhas deste Nuvi") + "</h3>" + (faltaMim.length ? lista(faltaMim, true) : "") +
+        (ambos.length ? "<h3>Vocês dois têm (" + ambos.length + ")</h3><div class=\"fila-medalhas\">" + ambos.map((m) => N.medalhaHTML(m.id, true, "mini")).join("") + "</div>" : "") +
+        (soEu.length ? "<h3>Você tem e este Nuvi ainda não (" + soEu.length + ")</h3><div class=\"fila-medalhas\">" + soEu.map((m) => N.medalhaHTML(m.id, true, "mini")).join("") + "</div>" : "")) +
+      (x.eu ? '<div class="fila-medalhas">' + x.medalhas.map((id) => N.medalhaHTML(id, true, "mini")).join("") + "</div>" : "") +
+      '<button type="button" class="elo" id="on-voltar">Voltar ao céu</button>', (m) => {
+      const n = N.nuvem($("#on-n", m), { humor: "feliz", cena: false, enfeite: x.visual.enfeite, brilho: x.visual.brilho, medalha: x.visual.medalha, efeito: x.visual.efeito });
+      setTimeout(() => n.reagir("acenar"), 250);
+      $("#on-voltar", m).onclick = folhaComunidade;
+    });
+  }
 
   function folhaPremium() {
     evento("abriu_premium");
@@ -828,15 +1197,18 @@
     // renovação e adesão são sempre pelo WhatsApp: ninguém é cobrado automaticamente
     const zap = N.zap(ativo || vencido ? N.cfg.mensagemRenovar : N.cfg.mensagemPremium);
     N.folha.abrir("Nuvi Premium",
+      '<div class="premium-topo"><div class="nuvi-veredito" id="pr-nuvi"></div></div>' +
       (ativo ? '<p class="situacao">Ativo até <b>' + dataFim() + "</b>. Um novo código soma mais um mês.</p>" :
         (vencido ? '<p class="situacao">Venceu em <b>' + dataFim() + "</b>.</p>" : "") +
-        '<ul class="vantagens"><li>Previsão de 6 meses, com mês a mês</li><li>Simular compra parcelada</li><li>Plano para quitar dívidas</li><li>Quantos guarda-chuvas quiser</li><li>Resumo do mês e planilha para baixar</li><li>Temas do céu</li></ul>') +
+        '<ul class="vantagens"><li>Previsão de 6 meses, com mês a mês</li><li>Simular compra parcelada</li><li>Plano para quitar dívidas</li><li>Quantos guarda-chuvas quiser</li><li>Resumo do mês e planilha para baixar</li><li>Temas do céu e o brilho Galáxia para o seu Nuvi</li></ul>') +
       '<div><p class="preco">R$ ' + esc(sessao.preco) + "<small> por mês</small></p>" +
       '<p class="suave">Sem cobrança automática. Você renova só se quiser.</p></div>' +
       '<a class="botao largo" id="q-premium" target="_blank" rel="noopener" href="' + esc(zap) + '">' + (ativo || vencido ? "Renovar pelo WhatsApp" : "Quero o Premium") + "</a>" +
       '<label class="campo"><span>Já tem um código?</span><input class="entrada" id="cod" autocapitalize="characters" autocomplete="off" placeholder="NUVI-XXXX-XXXX"></label>' +
       '<p class="erro-campo" id="cod-e" role="alert"></p><button type="button" class="botao largo claro" id="cod-ok" data-som="nao">Ativar com o código</button>',
       (m) => {
+        const np = vestir(N.nuvem($("#pr-nuvi", m), { humor: "apaixonado", cena: false }));
+        setTimeout(() => np.efeito("coracoes"), 250);
         $("#q-premium", m).onclick = () => evento("quis_premium");
         $("#cod-ok", m).onclick = async () => {
           const c = $("#cod", m).value.trim();
@@ -847,8 +1219,8 @@
             const r = await N.api.resgatar(token, c);
             if (!r.ok) { $("#cod-e", m).textContent = r.motivo === "espera" ? "Muitas tentativas. Espere 15 minutos." : "Código não reconhecido ou já usado."; N.som.tocar("erro"); return; }
             sessao.premium = true; sessao.premium_ate = r.premium_ate; N.guarda.por(K.sessao, sessao);
-            N.folha.fechar(); N.som.tocar("festa"); N.som.vibrar([30, 60, 30, 60, 60]); pintar(); nuvi.humor("festa").pular();
-            N.aviso("Premium ativo até " + dataFim() + "."); setTimeout(pintarCeu, 2800);
+            N.folha.fechar(); N.som.tocar("festa"); N.som.vibrar([30, 60, 30, 60, 60]); pintar(); reagir("amor"); N.confete(70);
+            N.aviso("Premium ativo até " + dataFim() + ".");
           } catch (e) { $("#cod-e", m).textContent = "Sem conexão agora. Tente de novo."; }
           finally { b.disabled = false; }
         };
@@ -922,12 +1294,12 @@
     N.folha.abrir("Temas do céu", '<div class="previa-tema ceu" id="pt" data-clima="sol" data-tema="' + esc(dados.tema || "") + '"><div class="nuvi-veredito" id="pt-n"></div></div>' +
       '<div class="opcoes">' + TEMAS.map(([v, t]) => '<button type="button" class="opcao" data-opcao-tema="' + v + '" aria-pressed="' + ((dados.tema || "") === v) + '">' + t + "</button>").join("") + "</div>" +
       '<p class="suave">O tema vale para o céu limpo e nublado. Chuva e temporal continuam escuros, para o aviso não passar batido.</p>', (m) => {
-      const n = N.nuvem($("#pt-n", m), { humor: "feliz" });
+      const n = vestir(N.nuvem($("#pt-n", m), { humor: "feliz", cena: false }));
       $$("[data-opcao-tema]", m).forEach((b) => (b.onclick = () => {
         dados.tema = b.dataset.opcaoTema; salvar();
         $$("[data-opcao-tema]", m).forEach((x) => x.setAttribute("aria-pressed", x === b));
         $("#pt", m).dataset.tema = dados.tema; document.body.dataset.tema = dados.tema;
-        n.pular(); N.som.tocar("nuvem");
+        n.reagir("pulo"); N.som.tocar("nuvem");
       }));
     });
   }
@@ -990,6 +1362,7 @@
           } catch (e) { pronta = null; $("#rs-e", m).textContent = "Esse conteúdo não é uma cópia do Nuvi."; N.som.tocar("erro"); }
         };
         const limparAparelho = (aviso) => {
+          if (nuvi) nuvi.reagir("tristeza");
           [K.token, K.dados, K.sessao, "nuvi_visitante"].forEach((k) => N.guarda.tirar(k));
           token = null; dados = null; sessao = Object.assign({}, SESSAO_PADRAO); aba = "hoje";
           porta(aviso);
@@ -1033,7 +1406,8 @@
       gastos: lista(c.gastos).filter((g) => ehData(g.data)).map((g) => ({ id: id(g.id), valor: pos(g.valor), cat: txt(g.cat, 20), data: g.data })),
       metas: lista(c.metas).map((g) => ({ id: id(g.id), nome: txt(g.nome, 30), alvo: pos(g.alvo) || 1, guardado: pos(g.guardado) })),
       dividas: lista(c.dividas).map((d) => ({ id: id(d.id), nome: txt(d.nome, 30), saldo: pos(d.saldo), juros: Math.max(0, Math.min(40, Number(d.juros) || 0)), pagamento: pos(d.pagamento) })),
-      diasVistos: datas(c.diasVistos).slice(-90), tema: TEMAS.some((t) => t[0] === c.tema) ? c.tema : "", vistos: {}
+      diasVistos: datas(c.diasVistos).slice(-90), tema: TEMAS.some((t) => t[0] === c.tema) ? c.tema : "", vistos: {},
+      visual: { enfeite: txt((c.visual || {}).enfeite, 12), brilho: txt((c.visual || {}).brilho, 12) || "classico", medalha: txt((c.visual || {}).medalha, 20), efeito: txt((c.visual || {}).efeito, 12) }
     };
   }
 
@@ -1041,9 +1415,12 @@
   async function atualizarSessao(abriu) {
     const r = await N.api.sessao(token, abriu !== false);
     if (!r.ok) return false;
+    const novas = r.novas || [];
     sessao = Object.assign({}, SESSAO_PADRAO, r);
-    delete sessao.ok;
+    delete sessao.ok; delete sessao.novas;
     N.guarda.por(K.sessao, sessao);
+    pintarChip();
+    if (novas.length && $("#palco")) setTimeout(() => celebrarMedalhas(novas), 1600);
     return true;
   }
 
