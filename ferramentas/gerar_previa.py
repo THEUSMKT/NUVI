@@ -23,7 +23,10 @@ CONFIG = ler("config.js") + (
     '\nwindow.NUVI_CONFIG.supabaseUrl="";window.NUVI_CONFIG.supabaseChave="";window.NUVI_CONFIG.metaPixel="";'
     '\nwindow.NUVI_PREVIA=true;window.NUVI_SEM_DOWNLOAD=true;window.NUVI_LINK_APP="https://SEU-SITE/app/";'
     '\nwindow.NUVI_IR=function(d){parent.postMessage({nuvi:"ir",para:d},"*")};'
-    '\nwindow.NUVI_IMAGENS=' + json.dumps(IMAGENS) + ';')
+    '\nwindow.NUVI_IMAGENS=' + json.dumps(IMAGENS) + ';'
+    # quem já tinha aberto uma prévia antiga guardou o preço antigo no navegador
+    '\ntry{var b=JSON.parse(localStorage.getItem("nuvi_demo_banco"));if(b&&b.ajustes&&b.ajustes.preco==="14,99")'
+    '{b.ajustes.preco="14,90";localStorage.setItem("nuvi_demo_banco",JSON.stringify(b))}}catch(e){}')
 # as palavras só entram na prévia do sistema, e nunca ficam gravadas no repositório
 PALAVRAS = "".join('\nwindow.NUVI_CONFIG.%s=%s;' % (chave, json.dumps(os.environ[var]))
                    for chave, var in (("demoAcesso", "NUVI_PREVIA_ACESSO"), ("demoAdmin", "NUVI_PREVIA_PAINEL")) if os.environ.get(var))
@@ -67,6 +70,7 @@ button:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
 button[hidden]{display:none}
 #voltar{left:12px;bottom:12px}
 #formato{right:14px;bottom:14px}
+#atalho{top:8px;left:50%;transform:translateX(-50%);padding:6px 12px;font-size:.72rem;white-space:nowrap}
 @media (min-width:700px){
   main.celular{padding:14px;background:radial-gradient(60% 60% at 50% 40%,#1b2260,#0a0e2b)}
   main.celular iframe{width:402px;border-radius:38px;border:8px solid #1c2360;box-shadow:0 30px 80px -20px #000,0 0 0 1px #3a4290}
@@ -78,11 +82,12 @@ button[hidden]{display:none}
 <main id="area" class="celular"></main>
 <button type="button" id="voltar" hidden>Voltar</button>
 <button type="button" id="formato">Ver em tela cheia</button>
+<button type="button" id="atalho" hidden>Só na prévia: painel</button>
 <script type="application/json" id="pacote">%%pacote%%</script>
 <script>
 (function () {
   var P = JSON.parse(document.getElementById("pacote").textContent);
-  var area = document.getElementById("area"), voltar = document.getElementById("voltar");
+  var area = document.getElementById("area"), voltar = document.getElementById("voltar"), atalho = document.getElementById("atalho");
   var quadro = null, atual = P.inicio, antes = null, celular = true;
   function montar(nome, extra) {
     var h = P.paginas[nome].replace(/%%([\w.-]+)%%/g, function (m, arq) {
@@ -100,13 +105,16 @@ button[hidden]{display:none}
     if (quadro) quadro.remove();
     quadro = f; area.appendChild(f);
     voltar.hidden = nome !== "privacidade";
+    // no site de verdade o painel tem endereço próprio (/admin/); a prévia não tem endereços, então usa este atalho
+    atalho.hidden = !(P.paginas.painel && nome === "app" && !extra);
     classe();
   }
   voltar.onclick = function () {   // volta para a página de antes, do jeito que ela estava
     if (!antes) return;
     quadro.remove(); quadro = antes.quadro; atual = antes.nome; antes = null;
-    quadro.hidden = false; voltar.hidden = true; classe();
+    quadro.hidden = false; voltar.hidden = true; atalho.hidden = !(P.paginas.painel && atual === "app"); classe();
   };
+  atalho.onclick = function () { mostrar("app", "window.NUVI_SO_PAINEL=true"); };
   document.getElementById("formato").onclick = function () {
     celular = !celular; this.textContent = celular ? "Ver em tela cheia" : "Ver como celular"; classe();
   };

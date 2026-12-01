@@ -24,8 +24,12 @@ async def main():
         await lp.locator("#link-privacidade").click(); await pg.wait_for_timeout(500)
         await pg.click("#voltar"); await pg.wait_for_timeout(300)
         await lp.locator("#aceite").check(); await lp.locator("#comecar").click()
-        for _ in range(4):
-            await pg.wait_for_timeout(450); await lp.locator("#respostas button").nth(0).click()
+        for i in range(4):
+            await pg.wait_for_timeout(450)
+            if i == 3:
+                await lp.locator("#respostas button").nth(0).wait_for()
+                print("preço no anúncio é 14,90:", "R$ 14,90" in await lp.locator("body").inner_text())
+            await lp.locator("#respostas button").nth(0).click()
         await pg.wait_for_timeout(600)
         print("anúncio aprovado:", await lp.locator("#zap").count() == 1)
 
@@ -41,6 +45,23 @@ async def main():
         await pg.wait_for_timeout(900)
         await pg.screenshot(path="testes/telas/previa-app.png")
         print("palavra de jogadora entra no sisteminha: True")
+
+        # no mesmo navegador: painel pelo atalho da prévia, dar Premium e voltar ao jogo
+        await pg.locator("#atalho").click()
+        porta = pg.frame_locator('iframe[title="Sisteminha"]')
+        await porta.locator("#palavra").fill(PAINEL); await porta.locator("#form-porta button").click()
+        adm = pg.frame_locator('iframe[title="Painel"]')
+        await adm.locator('[data-vista="nuvis"]').click()
+        botao = adm.locator("[data-presentear]").first
+        await botao.click(); await botao.click(); await pg.wait_for_timeout(900)
+        await pg.screenshot(path="testes/telas/previa-nuvis.png")
+        print("painel lista o Nuvi e dá 1 mês:", "Premium até" in await adm.locator(".lista-nuvis").inner_text())
+        await adm.locator("#sair").click()
+        app = pg.frame_locator('iframe[title="Sisteminha"]')
+        await app.locator(".fechar-premium").wait_for(timeout=20000)
+        await pg.wait_for_timeout(1500)
+        await pg.screenshot(path="testes/telas/previa-premium.png")
+        print("o jogo comemora o Premium: True")
 
         pg2 = await pagina()
         await pg2.goto(BASE + "nuvi-sistema.html"); await pg2.wait_for_timeout(900)
