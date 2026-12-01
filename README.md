@@ -37,6 +37,8 @@ O banco já está criado e o `docs/config.js` já aponta para ele; faltam o pass
 
 Este repositório é público. **Nunca** coloque nele a chave `service_role`/secreta nem as suas palavras-chave.
 
+**Pela Cloudflare** (lê este repositório e publica a cada mudança no `main`): crie a conta gratuita, entre em **Workers & Pages**, crie um aplicativo importando este repositório do GitHub, use o nome `nuvi`, deixe o comando de montagem vazio e o de publicação como `npx wrangler deploy`. O `wrangler.jsonc` já aponta para `docs/`.
+
 Sobre a hospedagem: os [limites do GitHub Pages](https://docs.github.com/pages/getting-started-with-github-pages/github-pages-limits) não permitem usá-lo para um serviço pago. Como o Nuvi tem plano Premium, prefira uma hospedagem que permita uso comercial (ela pode ler este mesmo repositório).
 
 ## Premium pelo painel
