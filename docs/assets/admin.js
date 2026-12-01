@@ -5,7 +5,8 @@
   const CHAVE = "nuvi_admin";
   let token = null;
   try { token = sessionStorage.getItem(CHAVE); } catch (e) { /* sem armazenamento: pede de novo */ }
-  let dias = 14, serie = "pessoas", tabela = false, d = null, gerados = [], tipoGerado = "convite", nuviTopo = null, buscaPerfil = "", perfis = null;
+  let dias = 14, serie = "pessoas", tabela = false, d = null, gerados = [], tipoGerado = "convite", nuviTopo = null;
+  let vista = "resumo", busca = "", nuvis = null, pedido = 0, esperaBusca = null;
 
   const guardarToken = (t) => {
     token = t;
@@ -47,8 +48,8 @@
       const r = await N.api.adminResumo(token, dias);
       if (!r.ok) { guardarToken(null); return porta("Sua sessão acabou. Entre de novo."); }
       d = r;
-      try { perfis = await N.api.adminPerfis(token, 1, buscaPerfil); } catch (e) { perfis = null; }
       desenhar();
+      if (vista === "nuvis") await buscarNuvis(1);
     } catch (e) {
       if (!d) porta("Não consegui falar com o servidor. Tente de novo.");
       else N.aviso("Sem conexão. Mostrando o que já estava na tela.");
@@ -157,6 +158,120 @@
       "<li><div><span>" + esc(rot) + "</span><span><b>" + num(v) + "</b>" + (extra ? " <small>" + esc(extra) + "</small>" : "") + '</span></div><i><b style="width:' + (v ? Math.max(1.5, (v / max) * 100) : 0) + '%"></b></i></li>').join("") + "</ul>";
   }
 
+  /* ---------- aba Nuvis: todo mundo que está no jogo ---------- */
+  const dataLonga = (v) => new Date(v).toLocaleDateString("pt-BR");
+  function quandoVisto(v) {
+    const dia = M.iso(new Date(v));
+    return dia === M.hoje() ? "hoje" : dia === M.mais(M.hoje(), -1) ? "ontem" : "em " + dataLonga(v);
+  }
+
+  async function buscarNuvis(pagina) {
+    const meu = ++pedido;          // resposta de uma busca antiga não passa por cima da nova
+    try {
+      const r = await N.api.adminNuvis(token, pagina, busca);
+      if (meu !== pedido) return;
+      if (!r.ok) {
+        if (r.motivo === "sessao") { guardarToken(null); return porta("Sua sessão acabou. Entre de novo."); }
+        throw new Error("lista");
+      }
+      const antes = r.pagina > 1 && nuvis ? nuvis.itens : [];
+      nuvis = { total: r.total, pagina: r.pagina, itens: antes.concat(r.itens.filter((x) => !antes.some((y) => y.codigo === x.codigo))) };
+    } catch (e) {
+      if (meu !== pedido) return;
+      nuvis = nuvis && !nuvis.erro ? nuvis : { erro: true, total: 0, itens: [] };
+      N.aviso("Não consegui buscar os Nuvis agora.");
+    }
+    desenharNuvis();
+  }
+
+  function cartaoNuvi(x) {
+    const v = x.visual || {};
+    const premium = x.premium ? '<span class="cn-premium">Premium até ' + dataLonga(x.premium_ate) + "</span>"
+      : x.premium_ate ? '<span class="cn-premium vencido">Premium venceu em ' + dataLonga(x.premium_ate) + "</span>" : "";
+    const info = ["Entrou em " + dataLonga(x.entrou), "abriu " + quandoVisto(x.visto), num(x.medalhas) + (x.medalhas === 1 ? " medalha" : " medalhas")];
+    if (x.fundador) info.push("Fundador nº " + x.fundador);
+    if (x.meses_painel) info.push(x.meses_painel + (x.meses_painel === 1 ? " mês de Premium dado por você" : " meses de Premium dados por você"));
+    if (x.oculto) info.push("escondido do céu");
+    const moderar = (acao, texto, extra) => '<button type="button" class="botao mini claro' + (extra || "") + '" data-moderar="' + acao + '" data-perfil="' + esc(x.id) + '">' + texto + "</button>";
+    return '<li class="cartao-nuvi' + (x.oculto ? " oculto" : "") + '">' +
+      '<div class="cn-topo">' + (N.nuviMini ? N.nuviMini({ enfeite: v.enfeite, brilho: v.brilho, medalha: v.medalha }) : "") +
+      '<div class="cn-quem"><b' + (x.apelido ? ">" + esc(x.apelido) : ' class="sem-nome">Sem nome ainda') + "</b><code>" + esc(x.codigo) + "</code>" + premium + "</div></div>" +
+      '<p class="cn-info">' + info.join(" · ") + "</p>" +
+      '<div class="cn-acoes"><button type="button" class="botao mini" data-presentear="' + esc(x.codigo) + '">Dar 1 mês de Premium</button>' +
+      (x.id ? (x.oculto ? moderar("reexibir", "Mostrar no céu") : moderar("ocultar", "Esconder do céu")) + moderar("remover", "Remover nome", " perigo") : "") +
+      "</div></li>";
+  }
+
+  function nuvisHTML() {
+    return '<section class="caixa larga nuvis-adm"><div class="titulo-linha"><h2>Nuvis cadastrados</h2><span class="suave" id="nuvis-conta"></span></div>' +
+      '<form id="f-busca" class="busca" role="search"><input class="entrada" id="busca" type="search" maxlength="40" autocomplete="off" placeholder="Nome do Nuvi ou código NV-…" value="' + esc(busca) + '" aria-label="Buscar um Nuvi pelo nome ou código"><button class="botao mini claro" type="submit">Buscar</button></form>' +
+      '<p class="suave">Quem pede o Premium pelo WhatsApp manda o código do Nuvi na mensagem. Cole aqui e toque em Dar 1 mês de Premium. A pessoa recebe no app dela, sem digitar nada.</p>' +
+      '<div id="nuvis-lista"></div>' +
+      '<p class="suave">Esconder tira o Nuvi do céu da comunidade e barra o nome. Remover apaga o nome e barra; a pessoa continua no jogo e pode escolher outro.</p></section>';
+  }
+
+  function desenharNuvis() {
+    const el = $("#nuvis-lista");
+    if (!el) return;
+    if (!nuvis) { el.innerHTML = '<p class="vazio">Carregando…</p>'; return; }
+    // sem busca, o total da lista é o número certo para a aba
+    if (!busca && !nuvis.erro) { d.total_pessoas = nuvis.total; $('[data-vista="nuvis"]').textContent = "Nuvis (" + num(nuvis.total) + ")"; }
+    $("#nuvis-conta").textContent = nuvis.erro ? "" : num(nuvis.total) + (busca ? " encontrado(s)" : nuvis.total === 1 ? " Nuvi no jogo" : " Nuvis no jogo");
+    el.innerHTML = (nuvis.itens.length ? '<ul class="lista-nuvis">' + nuvis.itens.map(cartaoNuvi).join("") + "</ul>"
+      : '<p class="vazio">' + (nuvis.erro ? "Não consegui buscar. Toque em Atualizar." : busca ? "Nenhum Nuvi com esse nome ou código." : "Ninguém entrou no jogo ainda.") + "</p>") +
+      (nuvis.itens.length < nuvis.total ? '<button type="button" class="botao mini claro" id="mais-nuvis">Ver mais (' + num(nuvis.total - nuvis.itens.length) + ")</button>" : "");
+    if ($("#mais-nuvis")) $("#mais-nuvis").onclick = (ev) => { ev.currentTarget.disabled = true; buscarNuvis(nuvis.pagina + 1); };
+    $$("[data-presentear]", el).forEach((b) => (b.onclick = () => presentear(b)));
+    $$("[data-moderar]", el).forEach((b) => (b.onclick = () => moderar(b)));
+  }
+
+  // os números do Resumo acompanham, sem tirar a pessoa de onde está na lista
+  const atualizarNumeros = () => N.api.adminResumo(token, dias).then((r) => { if (r.ok) d = r; }).catch(() => {});
+
+  // um toque pede confirmação, o segundo faz
+  function confirmou(b, texto) {
+    if (b.dataset.certeza === "1") return true;
+    const original = b.textContent;
+    b.dataset.certeza = "1"; b.textContent = texto;
+    setTimeout(() => { if (b.isConnected && !b.disabled) { b.dataset.certeza = ""; b.textContent = original; } }, 5000);
+    return false;
+  }
+
+  async function presentear(b) {
+    const codigo = b.dataset.presentear;
+    if (b.disabled || !confirmou(b, "Confirmar: dar 1 mês")) return;
+    b.disabled = true;
+    try {
+      const r = await N.api.adminPresentear(token, codigo);
+      if (!r.ok) {
+        if (r.motivo === "sessao") { guardarToken(null); return porta("Sua sessão acabou. Entre de novo."); }
+        N.som.tocar("erro"); N.aviso("Esse Nuvi não existe mais. Toque em Atualizar."); return;
+      }
+      const x = nuvis.itens.find((y) => y.codigo === codigo);
+      if (x) Object.assign(x, { premium: true, premium_ate: r.premium_ate, meses_painel: (x.meses_painel || 0) + 1 });
+      N.som.tocar("festa"); if (nuviTopo) nuviTopo.reagir("festa");
+      desenharNuvis();
+      N.aviso("Pronto! " + ((x && x.apelido) || codigo) + " tem Premium até " + dataLonga(r.premium_ate) + ".");
+      atualizarNumeros();
+    } catch (e) {
+      b.disabled = false; N.som.tocar("erro");
+      N.aviso("Sem conexão. Toque em Atualizar e confira antes de tentar de novo.");
+    }
+  }
+
+  async function moderar(b) {
+    const acao = b.dataset.moderar;
+    if (acao !== "reexibir" && !confirmou(b, acao === "remover" ? "Confirmar remover" : "Confirmar esconder")) return;
+    try {
+      const r = await N.api.adminModerar(token, b.dataset.perfil, acao);
+      if (!r.ok) { if (r.motivo === "sessao") return porta("Sua sessão acabou. Entre de novo."); N.aviso("Não consegui agora."); return; }
+      N.som.tocar(acao === "reexibir" ? "sucesso" : "fechar");
+      await buscarNuvis(1);
+      atualizarNumeros();
+      N.aviso(acao === "ocultar" ? "Nuvi escondido do céu." : acao === "remover" ? "Nome removido e barrado." : "Nuvi visível de novo.");
+    } catch (e) { N.aviso("Sem conexão agora."); }
+  }
+
   /* ---------- tela ---------- */
   function desenhar() {
     const rolagem = window.scrollY;
@@ -170,8 +285,8 @@
     const etapas = [["visitou", "Abriu a página"], ["comecou", "Começou o questionário"], ["terminou", "Terminou"], ["aprovado", "Foi aprovado"], ["whatsapp", "Chamou no WhatsApp"], ["entrou", "Entrou no app"], ["configurou", "Montou a previsão"]];
 
     let h2 = '<header class="topo-admin"><div class="quem"><span class="nuvi-topo-admin" id="nuvi-adm"></span><span class="logo">Nuvi</span><h1>Painel</h1></div>' +
-      '<div class="comandos"><div class="troca" role="group" aria-label="Período">' + [7, 14, 30].map((n) => '<button type="button" data-dias="' + n + '" aria-pressed="' + (n === dias) + '">' + n + " dias</button>").join("") +
-      '</div><button type="button" class="botao mini claro" id="atualizar">Atualizar</button><button type="button" class="botao mini claro" id="sair">Sair</button></div></header>';
+      '<div class="comandos">' + (vista === "resumo" ? '<div class="troca" role="group" aria-label="Período">' + [7, 14, 30].map((n) => '<button type="button" data-dias="' + n + '" aria-pressed="' + (n === dias) + '">' + n + " dias</button>").join("") + "</div>" : "") +
+      '<button type="button" class="botao mini claro" id="atualizar">Atualizar</button><button type="button" class="botao mini claro" id="sair">Sair</button></div></header>';
 
     if (N.api.modo === "demo") {
       h2 += '<div class="faixa-demo">' + (d.exemplo ? "NÚMEROS DE EXEMPLO, INVENTADOS. Nada aqui aconteceu de verdade." : "Modo demonstração: só conta o que foi feito neste navegador.") +
@@ -179,6 +294,22 @@
     }
 
     h2 += '<main class="painel">';
+    h2 += '<nav class="larga abas-adm" aria-label="Partes do painel"><div class="troca">' +
+      [["resumo", "Resumo"], ["nuvis", "Nuvis (" + num(d.total_pessoas) + ")"]].map(([v, t]) => '<button type="button" data-vista="' + v + '" aria-pressed="' + (v === vista) + '">' + t + "</button>").join("") + "</div></nav>";
+
+    const montar = () => {
+      raiz.innerHTML = h2 + "</main>";
+      nuviTopo = N.nuvem($("#nuvi-adm"), { humor: d.erros.length ? "preocupado" : "feliz", cena: false, falar: false, rotulo: "Nuvi" });
+      ligarTopo();
+    };
+    if (vista === "nuvis") {
+      h2 += nuvisHTML();
+      montar();
+      ligarBusca();
+      desenharNuvis();
+      window.scrollTo(0, rolagem);
+      return;
+    }
     h2 += '<section class="larga indicadores" aria-label="Como está agora"><div class="numeros">' +
       cartao("Pessoas hoje", num(h.pessoas), num(h.novas) + " nova(s)") +
       cartao("Acessos hoje", num(h.acessos), "vezes que abriram") +
@@ -234,18 +365,7 @@
       : "<p>Quando você lançar, aperte o botão. Durante 7 dias, quem der nome ao Nuvi ganha a medalha Fundador, com número em ordem. Antes do botão, ninguém ganha e nenhum número é gasto (pode testar à vontade).</p>" +
         '<button type="button" class="botao" id="comecar-semana">Começar a primeira semana</button><p class="suave" id="semana-aviso">Vai de hoje até ' + dataCurta(M.mais(M.hoje(), 6)) + ".</p>") + "</section>";
 
-    h2 += '<section class="caixa moderacao"><div class="titulo-linha"><h2>Moderação dos Nuvis</h2><span class="suave">' + (perfis && perfis.ok ? num(perfis.total) + " perfil(is)" : "") + '</span></div>' +
-      '<form id="f-busca" class="busca"><input class="entrada" id="busca" placeholder="Buscar nome do Nuvi" value="' + esc(buscaPerfil) + '" aria-label="Buscar nome do Nuvi"><button class="botao mini claro" type="submit">Buscar</button></form>' +
-      (perfis && perfis.ok && perfis.itens.length ? '<ul class="perfis-adm">' + perfis.itens.map((p) =>
-        '<li class="' + (p.oculto ? "oculto" : "") + '">' + (N.nuviMini ? N.nuviMini({ enfeite: p.visual.enfeite, brilho: p.visual.brilho, medalha: p.visual.medalha }) : "") +
-        "<div><b>" + esc(p.apelido) + "</b><small>" + num(p.medalhas) + " medalha(s)" + (p.oculto ? " · escondido" : "") + "</small></div>" +
-        (p.oculto ? '<button type="button" class="botao mini claro" data-moderar="reexibir" data-perfil="' + esc(p.id) + '">Mostrar</button>'
-          : '<button type="button" class="botao mini claro" data-moderar="ocultar" data-perfil="' + esc(p.id) + '">Esconder</button>') +
-        '<button type="button" class="botao mini claro perigo" data-moderar="remover" data-perfil="' + esc(p.id) + '">Remover</button></li>').join("") + "</ul>"
-        : '<p class="vazio">' + (buscaPerfil ? "Nenhum Nuvi com esse nome." : "Ninguém entrou no céu da comunidade ainda.") + "</p>") +
-      '<p class="suave">Esconder tira o Nuvi do céu e barra o nome (mesmo se a pessoa sair e voltar). Remover apaga o perfil e barra o nome; a pessoa pode escolher outro.</p></section>';
-
-    h2 += '<section class="caixa"><h2>Gerar códigos</h2><p class="suave">Cada código vale uma única vez. Convite abre o app. Premium soma 1 mês, depois que você confirmar o pagamento.</p>' +
+    h2 += '<section class="caixa"><h2>Gerar códigos</h2><p class="suave">Cada código vale uma única vez. Convite abre o app. Para dar Premium a quem já joga, nem precisa de código: use a aba Nuvis.</p>' +
       '<form id="f-cod" class="grade"><div class="duas"><label class="campo"><span>Tipo</span><select class="entrada" id="c-tipo"><option value="convite">Convite de acesso</option><option value="premium">Premium: 1 mês</option></select></label>' +
       '<label class="campo"><span>Quantos</span><input class="entrada" id="c-qtd" type="number" min="1" max="50" value="1"></label></div>' +
       '<label class="campo"><span>Anotação para você (opcional)</span><input class="entrada" id="c-nota" maxlength="80" placeholder="Ex.: nome de quem pediu"></label>' +
@@ -256,48 +376,54 @@
     const liberado = aj.premium_liberado === true;
     h2 += '<section class="caixa"><h2>Controles do app</h2><div class="chave-premium ' + (liberado ? "ligado" : "") + '"><div><b>Premium ' + (liberado ? "liberado" : "escondido") + "</b><small>" +
       (liberado ? "Todo mundo já vê a oferta dentro do app." : "Ninguém vê a oferta ainda. Libere depois de uma semana de uso.") + '</small></div><button type="button" class="botao mini ' + (liberado ? "claro" : "") + '" id="liga-premium">' + (liberado ? "Esconder" : "Liberar") + "</button></div>" +
-      '<form id="f-aj" class="grade"><label class="campo"><span>Preço do Premium por mês (R$)</span><input class="entrada" id="a-preco" maxlength="7" inputmode="decimal" value="' + esc(aj.preco || "14,99") + '"></label>' +
+      '<form id="f-aj" class="grade"><label class="campo"><span>Preço do Premium por mês (R$)</span><input class="entrada" id="a-preco" maxlength="7" inputmode="decimal" value="' + esc(aj.preco || "14,90") + '"></label>' +
       (N.cfg.preco && aj.preco && aj.preco !== N.cfg.preco ? '<p class="erro-campo">A página de captação ainda anuncia R$ ' + esc(N.cfg.preco) + ". Mude também no arquivo config.js: o preço anunciado precisa ser o cobrado.</p>" : "") +
       '<label class="campo"><span>Link do grupo do WhatsApp</span><input class="entrada" id="a-grupo" type="url" placeholder="https://chat.whatsapp.com/…" value="' + esc(aj.link_grupo || "") + '"></label>' +
       '<label class="campo"><span>Recado que aparece no app</span><textarea class="entrada" id="a-recado" maxlength="280" placeholder="Novidade, dica ou aviso. Vazio esconde.">' + esc(aj.recado || "") + "</textarea></label>" +
       '<label class="campo"><span>Trocar a palavra-chave de acesso</span><input class="entrada" id="a-palavra" maxlength="60" autocomplete="off" placeholder="deixe vazio para manter a atual"></label>' +
       '<p class="erro-campo" id="a-erro" role="alert"></p><button class="botao largo escuro" type="submit">Salvar ajustes</button></form></section>';
 
-    h2 += "</main>";
-    raiz.innerHTML = h2;
-    nuviTopo = N.nuvem($("#nuvi-adm"), { humor: d.erros.length ? "preocupado" : "feliz", cena: false, falar: false, rotulo: "Nuvi" });
+    montar();
     colunas();
     ligar();
     window.scrollTo(0, rolagem);
   }
 
   const dataCurta = (s) => (s ? String(s).slice(8, 10) + "/" + String(s).slice(5, 7) : "");
-  function ligar() {
-    if ($("#comecar-semana")) $("#comecar-semana").onclick = (ev) => {
-      const b = ev.currentTarget;
-      if (b.dataset.certeza !== "1") { b.dataset.certeza = "1"; b.textContent = "Confirmar: começar hoje"; setTimeout(() => { if (b.isConnected) { b.dataset.certeza = ""; b.textContent = "Começar a primeira semana"; } }, 4000); return; }
-      salvar({ comecar_semana: true }, "Primeira semana começou. Boa estreia!");
-    };
-    $("#f-busca").onsubmit = async (ev) => { ev.preventDefault(); buscaPerfil = $("#busca").value.trim(); try { perfis = await N.api.adminPerfis(token, 1, buscaPerfil); } catch (e) { /* ok */ } desenhar(); };
-    $$("[data-moderar]").forEach((b) => (b.onclick = async () => {
-      const acao = b.dataset.moderar;
-      if (acao !== "reexibir" && b.dataset.certeza !== "1") { b.dataset.certeza = "1"; b.textContent = acao === "remover" ? "Confirmar remover" : "Confirmar esconder"; return; }
-      try {
-        const r = await N.api.adminModerar(token, b.dataset.perfil, acao);
-        if (!r.ok) { if (r.motivo === "sessao") return porta("Sua sessão acabou. Entre de novo."); N.aviso("Não consegui agora."); return; }
-        N.som.tocar(acao === "reexibir" ? "sucesso" : "fechar"); await carregar();
-        N.aviso(acao === "ocultar" ? "Nuvi escondido." : acao === "remover" ? "Perfil removido e nome barrado." : "Nuvi visível de novo.");
-      } catch (e) { N.aviso("Sem conexão agora."); }
+  function ligarTopo() {
+    $$("[data-vista]").forEach((b) => (b.onclick = () => {
+      if (b.dataset.vista === vista) return;
+      vista = b.dataset.vista; nuvis = null; desenhar(); window.scrollTo(0, 0);
+      if (vista === "nuvis") buscarNuvis(1);
     }));
     $$("[data-dias]").forEach((b) => (b.onclick = () => { dias = +b.dataset.dias; carregar(); }));
-    $$("[data-serie]").forEach((b) => (b.onclick = () => { serie = b.dataset.serie; desenhar(); }));
-    $("#tabela").onclick = () => { tabela = !tabela; desenhar(); };
     $("#atualizar").onclick = async () => { await carregar(); if (nuviTopo) nuviTopo.reagir("pulo"); N.aviso("Atualizado."); };
     $("#sair").onclick = async () => { try { await N.api.adminSair(token); } catch (e) { /* ok */ } guardarToken(null); gerados = []; porta(); };
     if ($("#exemplo")) $("#exemplo").onclick = async () => {
       if (d.exemplo) { await N.api.limpar(); guardarToken(null); porta("Demonstração apagada. Entre de novo."); }
       else { await N.api.exemplo(); carregar(); }
     };
+  }
+
+  function ligarBusca() {
+    const procurar = () => {
+      clearTimeout(esperaBusca);
+      const texto = $("#busca") ? $("#busca").value.trim() : busca;
+      if (texto === busca) return;
+      busca = texto; buscarNuvis(1);
+    };
+    $("#f-busca").onsubmit = (ev) => { ev.preventDefault(); procurar(); };
+    $("#busca").oninput = () => { clearTimeout(esperaBusca); esperaBusca = setTimeout(procurar, 350); };
+  }
+
+  function ligar() {
+    if ($("#comecar-semana")) $("#comecar-semana").onclick = (ev) => {
+      const b = ev.currentTarget;
+      if (b.dataset.certeza !== "1") { b.dataset.certeza = "1"; b.textContent = "Confirmar: começar hoje"; setTimeout(() => { if (b.isConnected) { b.dataset.certeza = ""; b.textContent = "Começar a primeira semana"; } }, 4000); return; }
+      salvar({ comecar_semana: true }, "Primeira semana começou. Boa estreia!");
+    };
+    $$("[data-serie]").forEach((b) => (b.onclick = () => { serie = b.dataset.serie; desenhar(); }));
+    $("#tabela").onclick = () => { tabela = !tabela; desenhar(); };
     if ($("#copiar-erros")) $("#copiar-erros").onclick = async () => {
       const ok = await N.copiar(d.erros.map((e) => e.pagina + ": " + e.mensagem + " (" + e.vezes + "x)").join("\n"));
       N.aviso(ok ? "Erros copiados." : "Não consegui copiar.");
@@ -331,7 +457,7 @@
           $("#a-erro").textContent = ({
             palavra_curta: "A palavra de acesso precisa de 4 a 60 letras.",
             link: "Os links precisam começar com https://",
-            preco: "Escreva o preço só com números, como 14,99."
+            preco: "Escreva o preço só com números, como 14,90."
           })[r.motivo] || "Não consegui salvar: confira os campos.";
           N.som.tocar("erro"); return;
         }

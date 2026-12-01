@@ -1,5 +1,5 @@
 """Testa as funções e permissões como o papel anon. Rode depois de testes/banco.sh."""
-import json, subprocess, uuid, os
+import json, subprocess, uuid, os, re
 ENV = dict(os.environ, PGHOST="/tmp/pgnuvi", PGPORT="55432", PGUSER="postgres")
 falhas = []
 
@@ -21,7 +21,7 @@ def ok(cond, nome):
 # anon não pode ler tabelas nem funções privadas
 for alvo in ["select * from nuvi.config", "select * from nuvi.pessoas", "select * from nuvi.opinioes",
              "select nuvi.definir_palavras('abcd','abcdefghijklmnop')", "select nuvi.eh_admin('x')",
-             "select nuvi.guardar('hash_admin','\"x\"')"]:
+             "select nuvi.guardar('hash_admin','\"x\"')", "select nuvi.novo_codigo()"]:
     c, out, err = sql(alvo + ";")
     ok(c != 0 and "permission denied" in err, "anon barrado: " + alvo[:45])
 
@@ -119,7 +119,7 @@ ok(any(x["nome"] == "viu_contas" for x in depois["recursos"]), "viu_* ainda apar
 # ajustes: ou salva tudo, ou nada
 r = chama("public.nuvi_admin_ajustar('%s','{\"preco\":\"9,99\",\"palavra_acesso\":\"outra-coisa\",\"link_grupo\":\"http://x\"}')" % T)
 ok(r["motivo"] == "link", "ajuste com link ruim recusado")
-ok(chama("public.nuvi_sessao('%s', false)" % a["token"])["preco"] == "14,99", "preço não mudou pela metade")
+ok(chama("public.nuvi_sessao('%s', false)" % a["token"])["preco"] == "14,90", "preço não mudou pela metade")
 ok(chama("public.nuvi_entrar('chuva2026')", ip="30.0.0.2")["ok"], "palavra não mudou pela metade")
 ok(chama("public.nuvi_admin_ajustar('%s','{\"preco\":\"R$ 9\"}')" % T)["motivo"] == "preco", "preço em formato errado recusado")
 
@@ -207,11 +207,11 @@ ok(not any(x in texto for x in ["dias", "contagens", "registro\"", "ganha_em", "
 ok(chama("public.nuvi_ceu('%s')" % p3)["motivo"] == "sem_perfil", "quem não entrou continua fora (e invisível)")
 
 # moderação: só o painel
-lista = chama("public.nuvi_admin_perfis('%s')" % T)
-ok(lista["ok"] and lista["total"] == 2 and "pessoa" not in json.dumps(lista), "painel lista os perfis públicos, sem ligar à pessoa")
-rosa = [x for x in lista["itens"] if x["apelido"] == "Nuvem Rosa"][0]["id"]
+lista = chama("public.nuvi_admin_nuvis('%s', 1, 'nuvem rosa')" % T)
+ok(lista["ok"] and lista["total"] == 1 and "token" not in json.dumps(lista), "painel acha o Nuvi pelo nome, sem nada do acesso da pessoa")
+rosa = lista["itens"][0]["id"]
 ok(chama("public.nuvi_admin_moderar('%s','%s','ocultar')" % (p1, rosa))["motivo"] == "sessao", "pessoa comum não modera")
-ok(chama("public.nuvi_admin_perfis('%s')" % p2)["motivo"] == "sessao", "pessoa comum não lista perfis")
+ok(chama("public.nuvi_admin_nuvis('%s')" % p2)["motivo"] == "sessao", "pessoa comum não vê a lista de Nuvis")
 ok(chama("public.nuvi_admin_moderar('%s','%s','ocultar')" % (T, rosa))["ok"], "painel esconde um perfil")
 ceu = chama("public.nuvi_ceu('%s')" % p2)
 ok(ceu["total"] == 1 and "Nuvem Rosa" not in json.dumps(ceu), "perfil escondido some para os outros")
@@ -220,7 +220,7 @@ ok(chama("public.nuvi_perfil_sair('%s')" % p1)["ok"] and chama("public.nuvi_sess
 ok(chama("public.nuvi_perfil_salvar('%s', 'Nuvem Rosa', '{}')" % p1)["motivo"] == "proibido", "quem foi escondido não volta com o mesmo nome")
 ok(chama("public.nuvi_perfil_salvar('%s', 'Nuvem Rosa', '{}')" % p3)["motivo"] == "proibido", "nome escondido fica barrado para todos")
 ok(chama("public.nuvi_perfil_salvar('%s', 'Algodão', '{}')" % p1)["ok"] and chama("public.nuvi_ceu('%s')" % p2)["total"] == 1, "voltando com outro nome, continua escondido")
-algodao = [x for x in chama("public.nuvi_admin_perfis('%s', 1, 'algodao')" % T)["itens"]][0]
+algodao = chama("public.nuvi_admin_nuvis('%s', 1, 'algodao')" % T)["itens"][0]
 ok(algodao["oculto"] is True, "busca do painel ignora acento e mostra que está escondido")
 ok(chama("public.nuvi_admin_moderar('%s','%s','reexibir')" % (T, algodao["id"]))["ok"] and chama("public.nuvi_ceu('%s')" % p2)["total"] == 2, "painel mostra de novo")
 ok(chama("public.nuvi_admin_moderar('%s','%s','remover')" % (T, algodao["id"]))["ok"] and chama("public.nuvi_sessao('%s', false)" % p1)["perfil"] is None, "painel remove um perfil")
@@ -328,6 +328,40 @@ chama("public.nuvi_perfil_salvar('%s', 'Chegou Depois', '{}')" % p6)
 s6 = chama("public.nuvi_sessao('%s', false)" % p6)["conquistas"]
 ok(s6["fundador"] is None and s6["semana"]["ativa"] is False, "depois da semana, ninguém mais vira Fundador")
 ok(chama("public.nuvi_sessao('%s', false)" % t1)["conquistas"]["fundador"] == num[t1], "e quem é Fundador continua sendo")
+
+# lista de todos os Nuvis e Premium dado pelo painel
+cod = chama("public.nuvi_sessao('%s', false)" % t1)["codigo"]
+ok(bool(re.fullmatch(r"NV-[A-HJKMNP-Z2-9]{6}", cod)), "cada Nuvi tem um código curto (%s)" % cod)
+total = int(sql("select count(*) from nuvi.pessoas;", papel=None)[1])
+ok(int(sql("select count(distinct codigo) from nuvi.pessoas;", papel=None)[1]) == total, "nenhum código repetido entre %d Nuvis" % total)
+l1 = chama("public.nuvi_admin_nuvis('%s')" % T); l2 = chama("public.nuvi_admin_nuvis('%s', 2)" % T)
+ok(total > 30 and l1["ok"] and l1["total"] == total and len(l1["itens"]) == 30, "painel conta todos os %d Nuvis e mostra 30 por vez" % total)
+ok(l2["itens"] and not {x["codigo"] for x in l1["itens"]} & {x["codigo"] for x in l2["itens"]}, "a segunda página traz outros Nuvis")
+ok(set(l1["itens"][0]) == {"codigo", "id", "apelido", "oculto", "visual", "medalhas", "fundador", "entrou", "visto", "premium_ate", "premium", "meses_painel"},
+   "cada linha traz só o que o painel precisa: %s" % sorted(l1["itens"][0]))
+ok(any(x["apelido"] is None for x in l1["itens"] + l2["itens"]), "quem não entrou no céu também aparece, sem nome")
+r = chama("public.nuvi_admin_nuvis('%s', 1, 'Fundadora B')" % T)
+ok(r["total"] == 1 and r["itens"][0]["codigo"] == cod, "busca pelo nome do Nuvi")
+for busca in [cod, cod.lower(), cod.replace("-", ""), " " + cod[3:] + " "]:
+    r = chama("public.nuvi_admin_nuvis('%s', 1, '%s')" % (T, busca))
+    ok(r["total"] == 1 and r["itens"][0]["codigo"] == cod, "busca pelo código: %r" % busca)
+ok(chama("public.nuvi_admin_nuvis('%s', 1, 'NV')" % T)["total"] == 0, "duas letras não trazem códigos por acaso")
+ok(chama("public.nuvi_admin_presentear('%s','%s')" % (t1, cod))["motivo"] == "sessao", "pessoa comum não se dá Premium")
+ok(chama("public.nuvi_admin_presentear('x','%s')" % cod)["motivo"] == "sessao", "sem sessão não há presente")
+ok(chama("public.nuvi_admin_presentear('%s','NV-000000')" % T)["motivo"] == "nuvi", "código que não existe não dá Premium a ninguém")
+antes = chama("public.nuvi_admin_resumo('%s', 14)" % T)
+r = chama("public.nuvi_admin_presentear('%s','%s')" % (T, cod.lower()))
+s = chama("public.nuvi_sessao('%s', false)" % t1)
+ok(r["ok"] and s["premium"] is True and s["premium_ate"] == r["premium_ate"], "painel dá 1 mês de Premium e o app da pessoa já recebe")
+dias_de_premium = lambda: int(sql("select round(extract(epoch from premium_ate - now()) / 86400) from nuvi.pessoas where codigo = '%s';" % cod, papel=None)[1])
+ok(28 <= dias_de_premium() <= 31, "vale um mês")
+ok(chama("public.nuvi_admin_presentear('%s','%s')" % (T, cod))["ok"] and 59 <= dias_de_premium() <= 62, "dar de novo soma mais um mês")
+depois = chama("public.nuvi_admin_resumo('%s', 14)" % T)
+ok(depois["premium_total"] == antes["premium_total"] + 1 and depois["hoje"] == antes["hoje"], "o presente conta como Premium, mas não como uso do app")
+x = chama("public.nuvi_admin_nuvis('%s', 1, '%s')" % (T, cod))["itens"][0]
+ok(x["premium"] is True and x["meses_painel"] == 2, "a lista mostra o Premium e quantos meses você deu")
+outro_cod = chama("public.nuvi_sessao('%s', false)" % novos[2])["codigo"]
+ok(chama("public.nuvi_sessao('%s', false)" % novos[2])["premium"] is False and outro_cod != cod, "os outros Nuvis não mudam")
 
 print("\n%d falha(s)" % len(falhas))
 raise SystemExit(1 if falhas else 0)

@@ -33,7 +33,8 @@
     perfilSair: (t) => rpc("nuvi_perfil_sair", { p_token: t }),
     ceu: (t, pagina) => rpc("nuvi_ceu", { p_token: t, p_pagina: pagina || 1 }),
     chefeVencer: (t, numero) => rpc("nuvi_chefe_vencer", { p_token: t, p_chefe: numero }),
-    adminPerfis: (t, pagina, busca) => rpc("nuvi_admin_perfis", { p_token: t, p_pagina: pagina || 1, p_busca: busca || "" }),
+    adminNuvis: (t, pagina, busca) => rpc("nuvi_admin_nuvis", { p_token: t, p_pagina: pagina || 1, p_busca: busca || "" }),
+    adminPresentear: (t, codigo) => rpc("nuvi_admin_presentear", { p_token: t, p_codigo: codigo }),
     adminModerar: (t, perfil, acao) => rpc("nuvi_admin_moderar", { p_token: t, p_perfil: perfil, p_acao: acao })
   };
 
@@ -42,7 +43,7 @@
   const vazio = () => ({
     pessoas: [], eventos: [], funil: [], pedidos: [], erros: [], opinioes: [], codigos: [], admin: "", exemplo: false,
     habitos: {}, medalhas: [], perfis: [], barrados: [], fundadores: [], vitorias: [],
-    ajustes: { palavra: null, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "", semana_inicio: null }
+    ajustes: { palavra: null, premium_liberado: false, preco: "14,90", recado: "", link_grupo: "", semana_inicio: null }
   });
   const ler = () => Object.assign(vazio(), N.guarda.ler(CHAVE, null) || {});
   const gravar = (b) => N.guarda.por(CHAVE, b);
@@ -54,6 +55,12 @@
     const b = crypto.getRandomValues(new Uint8Array(8));
     const s = Array.from(b, (x) => l[x % l.length]).join("");
     return "NUVI-" + s.slice(0, 4) + "-" + s.slice(4);
+  };
+  // código curto de cada Nuvi (ex.: NV-7K3P2Q), como no banco
+  const codigoNuvi = (b) => {
+    let c;
+    do { c = "NV-" + gerar().replace(/^NUVI-|-/g, "").slice(0, 6); } while (b.pessoas.some((p) => p.codigo === c));
+    return c;
   };
   const exigeAdmin = (b, t) => t && b.admin === t;
   const SEM = { ok: false, motivo: "sessao" };
@@ -253,7 +260,7 @@
       const p = String(palavra || "").trim();
       const convite = b.codigos.find((c) => c.tipo === "convite" && !c.usado && c.c === p.toUpperCase());
       if (!convite && p.toLowerCase() !== String(b.ajustes.palavra || N.cfg.demoAcesso).toLowerCase()) return { ok: false, motivo: "errada" };
-      const nova = { id: N.id(), token: N.id(), criada: Date.now(), premium_ate: null };
+      const nova = { id: N.id(), token: N.id(), criada: Date.now(), premium_ate: null, codigo: codigoNuvi(b), meses_painel: 0 };
       b.pessoas.push(nova);
       if (convite) convite.usado = true;   // não guarda quem usou
       b.eventos.push({ p: nova.id, n: "entrou", t: Date.now() });
@@ -262,11 +269,13 @@
     sessao: (t, abriu = true) => mexer((b) => {
       const p = pessoaDe(b, t);
       if (!p) return { ok: false };
+      p.codigo = p.codigo || codigoNuvi(b);
+      p.vista = Date.now();
       if (abriu) b.eventos.push({ p: p.id, n: "abriu", t: Date.now() });
       let novas = [];
       if (abriu) { visitarD(b, p.id); novas = premiarD(b, p.id); }
       const a = b.ajustes;
-      return { ok: true, conquistas: conquistasD(b, p.id), novas, perfil: perfilD(b, p.id), premium: ativo(p), premium_ate: p.premium_ate || null, premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo };
+      return { ok: true, codigo: p.codigo, conquistas: conquistasD(b, p.id), novas, perfil: perfilD(b, p.id), premium: ativo(p), premium_ate: p.premium_ate || null, premium_liberado: a.premium_liberado, preco: a.preco, recado: a.recado, link_grupo: a.link_grupo };
     }),
     evento: (t, nome) => mexer((b) => {
       const p = pessoaDe(b, t);
@@ -390,12 +399,28 @@
       if (!b.vitorias.some((v) => v.p === p.id && v.c === numero)) b.vitorias.push({ p: p.id, c: numero, em: hojeD() });
       return { ok: true, premio: c[4], conquistas: conquistasD(b, p.id) };
     }),
-    adminPerfis: (t, pagina, busca) => mexer((b) => {
+    adminNuvis: (t, pagina, busca) => mexer((b) => {
       if (!exigeAdmin(b, t)) return SEM;
-      const k = chaveD(busca || "");
-      const lista = b.perfis.filter((x) => !k || x.chave.includes(k)).sort((a, c) => (c.oculto - a.oculto) || (a.chave < c.chave ? -1 : 1));
-      const pag = Math.max(1, pagina || 1);
-      return { ok: true, pagina: pag, total: lista.length, itens: lista.slice((pag - 1) * 50, pag * 50).map((x) => ({ id: x.id_publico, apelido: x.apelido, oculto: x.oculto, visual: visualD(b, x.p, x.visual), medalhas: b.medalhas.filter((m) => m.p === x.p).length })) };
+      const nome = chaveD(busca || ""), cod = String(busca || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+      b.pessoas.forEach((p) => (p.codigo = p.codigo || codigoNuvi(b)));
+      const achados = b.pessoas.map((p) => ({ p, perfil: b.perfis.find((x) => x.p === p.id) }))
+        .filter(({ p, perfil }) => !nome || (perfil && perfil.chave.includes(nome)) || (cod.length >= 4 && p.codigo.replace("-", "").includes(cod)))
+        .sort((a, c) => c.p.criada - a.p.criada || (a.p.codigo < c.p.codigo ? -1 : 1));
+      const pag = Math.max(1, pagina || 1), por = 30;
+      return { ok: true, pagina: pag, por_pagina: por, total: achados.length, itens: achados.slice((pag - 1) * por, pag * por).map(({ p, perfil }) => ({
+        codigo: p.codigo, id: perfil ? perfil.id_publico : null, apelido: perfil ? perfil.apelido : null, oculto: !!(perfil && perfil.oculto),
+        visual: perfil ? visualD(b, p.id, perfil.visual) : {}, medalhas: b.medalhas.filter((m) => m.p === p.id).length,
+        fundador: ((b.fundadores || []).find((f) => f.p === p.id) || {}).n || null,
+        entrou: new Date(p.criada).toISOString(), visto: new Date(p.vista || p.criada).toISOString(),
+        premium_ate: p.premium_ate || null, premium: ativo(p), meses_painel: p.meses_painel || 0 })) };
+    }),
+    adminPresentear: (t, codigo) => mexer((b) => {
+      if (!exigeAdmin(b, t)) return SEM;
+      const p = b.pessoas.find((x) => x.codigo === String(codigo || "").trim().toUpperCase());
+      if (!p) return { ok: false, motivo: "nuvi" };
+      p.premium_ate = maisUmMes(Math.max(fim(p), Date.now())).toISOString();
+      p.meses_painel = (p.meses_painel || 0) + 1;
+      return { ok: true, premium_ate: p.premium_ate };
     }),
     adminModerar: (t, perfil, acao) => mexer((b) => {
       if (!exigeAdmin(b, t)) return SEM;
@@ -417,7 +442,7 @@
       for (let i = 0; i < 64; i++) {
         const idade = Math.floor(r() * r() * 14);
         const id = "ex" + i;
-        b.pessoas.push({ id, token: "ex" + i, criada: agora - idade * DIA, premium_ate: r() < 0.08 ? new Date(agora + (2 + (i % 27)) * DIA).toISOString() : null });
+        b.pessoas.push({ id, token: "ex" + i, codigo: codigoNuvi(b), criada: agora - idade * DIA, premium_ate: r() < 0.08 ? new Date(agora + (2 + (i % 27)) * DIA).toISOString() : null });
         b.eventos.push({ p: id, n: "entrou", t: agora - idade * DIA });
         if (r() < 0.78) b.eventos.push({ p: id, n: "configurou", t: agora - idade * DIA });
         for (let d = idade; d >= 0; d--) {

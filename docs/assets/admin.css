@@ -96,12 +96,28 @@ th { position: sticky; top: 0; background: var(--noite-2); font-size: .75rem; co
 .semana-adm .botao { justify-self: start; }
 .busca { display: flex; gap: 8px; }
 .busca .entrada { min-height: 42px; padding: 8px 12px; }
-.perfis-adm { list-style: none; padding: 0; display: grid; gap: 6px; max-height: 360px; overflow: auto; }
-.perfis-adm li { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border-radius: 14px; background: var(--vidro); }
-.perfis-adm li.oculto { opacity: .65; }
-.perfis-adm .nuvi-mini-av { width: 48px; }
-.perfis-adm div { flex: 1; min-width: 0; display: grid; }
-.perfis-adm b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.perfis-adm small { color: var(--suave); font-size: .75rem; }
-.perfis-adm .botao.mini { min-height: 34px; padding: 6px 10px; font-size: .75rem; }
+
+/* abas do painel e lista de todos os Nuvis */
+.abas-adm { display: flex; justify-content: center; }
+.abas-adm .troca { width: 100%; max-width: 380px; }
+.abas-adm .troca button { flex: 1; padding: 10px 12px; font-size: .9375rem; }
+.nuvis-adm > .botao { justify-self: center; }
+.lista-nuvis { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 10px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 860px) { .lista-nuvis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+#nuvis-lista { display: grid; justify-items: stretch; }
+#nuvis-lista > .botao { justify-self: center; }
+.cartao-nuvi { display: grid; gap: 10px; align-content: start; padding: 12px; border-radius: var(--raio); background: var(--vidro); box-shadow: inset 0 0 0 1px var(--linha); }
+.cartao-nuvi.oculto .cn-topo { opacity: .6; }
+.cn-topo { display: flex; align-items: center; gap: 12px; }
+.cn-topo .nuvi-mini-av { width: 56px; flex: none; }
+.cn-quem { flex: 1; min-width: 0; display: grid; gap: 2px; justify-items: start; }
+.cn-quem b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-quem b.sem-nome { color: var(--suave); font-weight: 500; }
+.cn-quem code { font-size: .8125rem; letter-spacing: .07em; color: var(--garoa); -webkit-user-select: all; user-select: all; }
+.cn-premium { font-size: .75rem; font-weight: 600; border-radius: 999px; padding: 3px 9px; background: var(--menta-fundo); color: var(--menta); }
+.cn-premium.vencido { background: var(--ambar-fundo); color: var(--ambar); }
+.cn-info { font-size: .75rem; color: var(--suave); }
+.cn-acoes { display: flex; flex-wrap: wrap; gap: 6px; }
+.cn-acoes .botao.mini { flex: 1 1 130px; min-height: 40px; padding: 8px 10px; font-size: .8125rem; }
+.cn-acoes [data-presentear] { flex-basis: 100%; }
 .botao.perigo { color: #ff9aa9; }

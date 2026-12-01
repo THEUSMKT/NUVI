@@ -4,7 +4,7 @@
     { id: "entrada", texto: "Como o dinheiro costuma chegar pra você?", opcoes: [["mes", "Todo mês, em data certa"], ["semana", "Por semana ou quinzena"], ["varia", "Varia: autônomo, bico, comissão"], ["nada", "Não estou recebendo agora"]] },
     { id: "foco", texto: "O que você mais quer organizar?", opcoes: [["contas", "Não esquecer nenhuma conta"], ["gastar", "Saber quanto posso gastar"], ["cartao", "Cartão e parcelas"], ["juntar", "Juntar um dinheiro"]] },
     { id: "rotina", texto: "Dá pra olhar o sisteminha 1 minutinho por dia?", opcoes: [["todo_dia", "Sim, todo dia"], ["as_vezes", "Algumas vezes na semana"], ["dificil", "Acho difícil"]] },
-    { id: "preco", texto: "Se ele ajudar de verdade, uma versão completa por R$ " + (N.cfg.preco || "14,99") + " por mês faria sentido?", opcoes: [["sim", "Sim, faria"], ["talvez", "Talvez, quero testar antes"], ["nao", "Não, só se for sempre grátis"]] }
+    { id: "preco", texto: "Se ele ajudar de verdade, uma versão completa por R$ " + (N.cfg.preco || "14,90") + " por mês faria sentido?", opcoes: [["sim", "Sim, faria"], ["talvez", "Talvez, quero testar antes"], ["nao", "Não, só se for sempre grátis"]] }
   ];
   const aprovado = (r) => r.entrada !== "nada" && r.rotina !== "dificil" && r.preco !== "nao";
 

@@ -270,6 +270,9 @@ details[open] summary { margin-bottom: 8px; }
 .perfil-nome { font-size: 1.5rem; overflow-wrap: anywhere; }
 .selo-fundador { display: inline-flex; align-items: center; gap: 6px; font-size: .8125rem; font-weight: 700; color: #ffe6a8; }
 .perfil-info .botao { margin-top: 6px; }
+.codigo-nuvi { border: 0; background: none; padding: 6px 0 2px; font-size: .75rem; color: rgb(236 238 255 / .75); text-align: left; }
+.codigo-nuvi b { letter-spacing: .06em; color: #fff; }
+.codigo-nuvi span { text-decoration: underline; margin-left: 4px; }
 .numeros-nuvi { position: relative; grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
 .numero-nuvi { display: grid; justify-items: center; text-align: center; gap: 1px; padding: 9px 4px; border-radius: 16px; background: rgb(255 255 255 / .08); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .1); }
 .numero-nuvi b { font-family: var(--titulo); font-size: 1.375rem; line-height: 1.1; }

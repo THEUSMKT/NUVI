@@ -37,6 +37,10 @@ Este repositório é público. **Nunca** coloque nele a chave `service_role`/sec
 
 Sobre a hospedagem: os [limites do GitHub Pages](https://docs.github.com/pages/getting-started-with-github-pages/github-pages-limits) não permitem usá-lo para um serviço pago. Como o Nuvi tem plano Premium, prefira uma hospedagem que permita uso comercial (ela pode ler este mesmo repositório).
 
+## Premium pelo painel
+
+Cada Nuvi tem um código curto (`NV-XXXXXX`), que aparece em Meu Nuvi e vai junto na mensagem de WhatsApp de quem pede o Premium. No painel, aba **Nuvis**, aparece todo mundo que está no jogo, com busca por nome do Nuvi ou código e o botão **Dar 1 mês de Premium**. O app da pessoa recebe e comemora sozinho. O mesmo botão serve para presente e para pagamento confirmado; cada toque soma um mês ao que ainda resta. Não há botão para retirar.
+
 ## No dia do lançamento
 
 - No painel, aperte **Começar a primeira semana**. Só quem der nome ao Nuvi nesses 7 dias vira Fundador. Antes disso, nenhum número é gasto.

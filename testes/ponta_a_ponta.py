@@ -94,6 +94,8 @@ async def main():
         ok("Premium ativo" in await app.inner_text("#folha") and "Vale até" in await app.inner_text("#folha"), "código Premium libera e mostra até quando vale")
         await app.reload(); await app.wait_for_timeout(900); await app.click('[data-aba="mais"]')
         ok("Premium ativo" in await app.inner_text("#folha"), "Premium continua depois de recarregar")
+        await app.wait_for_timeout(1500)
+        ok(await app.locator(".janela").count() == 0, "quem ativou por código não vê a comemoração de novo")
 
         # o mês acaba: o app volta ao normal e convida a renovar, sem apagar nada
         de_quem = "(select pessoa from nuvi.eventos where nome = 'virou_premium' limit 1)"
@@ -157,10 +159,53 @@ async def main():
         ok("Tem e você ainda não" in comp and "Bia" not in comp and "R$" not in comp, "no Nuvi de outra pessoa: só conquistas e o que falta, sem nome nem valores")
         await outro.click(".janela .fechar")
 
-        await adm.click("#atualizar"); await adm.wait_for_timeout(900)
-        ok("Nuvem Valente" in await adm.inner_text(".moderacao"), "painel vê os Nuvis públicos")
-        await adm.locator(".perfis-adm li", has_text="Nuvem Valente").locator('[data-moderar="ocultar"]').click()
-        await adm.locator(".perfis-adm li", has_text="Nuvem Valente").locator('[data-moderar="ocultar"]').click(); await adm.wait_for_timeout(900)
+        # aba Nuvis: todo mundo que está no jogo, busca e Premium de presente
+        await adm.click('[data-vista="nuvis"]'); await adm.wait_for_selector(".lista-nuvis li", timeout=6000)
+        n = await adm.locator(".lista-nuvis li").count()
+        texto = await adm.inner_text(".nuvis-adm")
+        ok(n == 3 and "3 Nuvis no jogo" in texto and "Nuvem Valente" in texto and "Garoa Fina" in texto and "Sem nome ainda" in texto, "painel lista todos os Nuvis, com e sem nome (%d)" % n)
+        ok("Bia" not in texto and "Rui" not in texto and "R$" not in texto, "a lista não tem nome de pessoa nem valores")
+        await adm.screenshot(path=T + "banco-nuvis.png", full_page=True)
+
+        await outro.click('[data-aba="hoje"]'); await outro.click('[data-aba="mais"]'); await outro.wait_for_selector("#x-codigo", timeout=6000)
+        cod = (await outro.inner_text("#x-codigo b")).strip()
+        ok(cod.startswith("NV-") and len(cod) == 9, "o jogo mostra o código do Nuvi: " + cod)
+        await outro.click("#x-codigo"); await outro.wait_for_timeout(300)
+        ok(await outro.evaluate("navigator.clipboard.readText()") == cod, "tocar no código copia")
+        await outro.screenshot(path=T + "codigo-nuvi.png")
+        await outro.click("#x-premium")
+        zap = await outro.get_attribute("#q-premium", "href")
+        ok(cod in zap and "Garoa%20Fina" in zap, "a mensagem do WhatsApp já leva o código e o nome do Nuvi")
+
+        await adm.fill("#busca", cod.lower()); await adm.wait_for_timeout(1000)
+        ok(await adm.locator(".lista-nuvis li").count() == 1 and "Garoa Fina" in await adm.inner_text(".lista-nuvis"), "busca pelo código acha o Nuvi certo")
+        ok(await adm.evaluate("document.activeElement.id") == "busca", "a busca não tira o cursor do campo")
+        botao = adm.locator('.lista-nuvis [data-presentear="%s"]' % cod)
+        await botao.click()
+        ok("Confirmar" in await botao.inner_text(), "dar Premium pede um segundo toque")
+        await botao.click(); await adm.wait_for_timeout(900)
+        cartao = await adm.inner_text(".lista-nuvis li")
+        ok("Premium até" in cartao and "1 mês de Premium dado por você" in cartao, "o cartão mostra até quando vale")
+        await adm.screenshot(path=T + "banco-presente.png")
+
+        # ela volta do WhatsApp para o jogo, que estava aberto na oferta
+        trocar = "v => { Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => v }); document.dispatchEvent(new Event('visibilitychange')) }"
+        await outro.evaluate(trocar, "hidden"); await outro.wait_for_timeout(10600); await outro.evaluate(trocar, "visible")
+        await outro.wait_for_selector(".janela .fechar-premium", timeout=8000)
+        ok("Chegou Premium" in await outro.inner_text(".janela") and "Premium até" in await outro.inner_text(".janela"), "o jogo comemora o Premium sem precisar digitar nada")
+        await outro.screenshot(path=T + "chegou-premium.png")
+        await outro.click(".fechar-premium"); await outro.wait_for_timeout(400)
+        ok("Premium ativo" in await outro.inner_text("#folha"), "e as ferramentas do Premium ficam liberadas")
+        await outro.reload(); await outro.wait_for_timeout(2500)
+        ok(await outro.locator(".janela").count() == 0, "a comemoração aparece uma vez só")
+
+        await adm.fill("#busca", "valente"); await adm.wait_for_timeout(1000)
+        esconder = adm.locator(".lista-nuvis li", has_text="Nuvem Valente").locator('[data-moderar="ocultar"]')
+        await esconder.click(); await esconder.click(); await adm.wait_for_timeout(900)
+        ok("Mostrar no céu" in await adm.inner_text(".lista-nuvis"), "esconder pelo cartão do Nuvi")
+        await adm.fill("#busca", "ninguem-com-esse-nome"); await adm.wait_for_timeout(1000)
+        ok("Nenhum Nuvi" in await adm.inner_text(".nuvis-adm"), "busca sem resultado diz isso")
+        await adm.click('[data-vista="resumo"]'); await adm.wait_for_selector("#comecar-semana", timeout=6000)
         await outro.click('[data-aba="mais"]'); await outro.click("#x-comunidade"); await outro.wait_for_selector(".minha-pos", timeout=6000)
         ok("Nuvem Valente" not in await outro.inner_text(".janela"), "Nuvi escondido pelo painel some do céu")
         await outro.click(".janela .fechar")

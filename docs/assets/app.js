@@ -3,7 +3,7 @@
   const N = window.Nuvi, M = N.motor, $ = N.$, $$ = N.$$, esc = N.esc, R = N.reais;
   const raiz = $("#raiz");
   const K = { token: "nuvi_token", dados: "nuvi_dados", sessao: "nuvi_sessao" };
-  const SESSAO_PADRAO = { premium: false, premium_ate: null, premium_liberado: false, preco: "14,99", recado: "", link_grupo: "" };
+  const SESSAO_PADRAO = { codigo: null, premium: false, premium_ate: null, premium_liberado: false, preco: "14,90", recado: "", link_grupo: "" };
 
   let token = N.guarda.ler(K.token, null);
   let dados = N.guarda.ler(K.dados, null);
@@ -939,7 +939,9 @@
       '<div class="nuvi-perfil" id="nuvi-perfil"></div>' +
       '<div class="perfil-info"><p class="perfil-rotulo">' + (perfil ? "No céu como" : "Meu Nuvi") + '</p><h2 class="perfil-nome">' + (perfil ? esc(perfil.apelido) : "Seu Nuvi") + "</h2>" +
       (c.fundador ? '<p class="selo-fundador">' + N.medalhaHTML("fundador", true, "micro") + "Fundador nº " + c.fundador + "</p>" : "") +
-      '<button type="button" class="botao mini claro" id="x-personalizar">Personalizar</button></div>' +
+      '<button type="button" class="botao mini claro" id="x-personalizar">Personalizar</button>' +
+      (sessao.codigo ? '<button type="button" class="codigo-nuvi" id="x-codigo" aria-label="Copiar o código do seu Nuvi: ' + esc(sessao.codigo) + '">Código <b>' + esc(sessao.codigo) + "</b> <span>copiar</span></button>" : "") +
+      "</div>" +
       '<div class="numeros-nuvi">' + chip(c.sequencia || 0, c.sequencia === 1 ? "dia seguido" : "dias seguidos") + chip(c.melhor_sequencia || 0, "melhor sequência") + chip(c.dias || 0, c.dias === 1 ? "dia com o Nuvi" : "dias com o Nuvi") + chip((c.contagens || {}).registro || 0, (c.contagens || {}).registro === 1 ? "anotação" : "anotações") + "</div></section>";
     if (prox) h += '<section class="bloco proxima-bloco"><p class="sobre">Próxima medalha</p><div class="proxima">' + N.medalhaHTML(prox.m.id, false) + "<div><b>" + esc(prox.m.nome) + "</b><small>" + esc(prox.m.como) +
       (prox.p.meta > 1 ? " " + prox.p.atual + " de " + prox.p.meta + "." : "") + '</small><div class="progresso fino" aria-hidden="true"><i style="width:' + Math.round(prox.frac * 100) + '%"></i></div></div></div></section>';
@@ -968,6 +970,7 @@
     const liga = (id, fn) => { const el = $("#" + id, f); if (el) el.onclick = fn; };
     const premiumOu = (fn) => () => (premium() ? fn() : folhaPremium());
     liga("x-personalizar", folhaPersonalizar);
+    liga("x-codigo", async () => N.aviso((await N.copiar(sessao.codigo)) ? "Código copiado." : "O seu código é " + sessao.codigo));
     liga("x-chefoes", folhaChefoes);
     liga("x-comunidade", folhaComunidade);
     $$("[data-medalha]", f).forEach((b) => (b.onclick = () => folhaMedalha(b.dataset.medalha)));
@@ -1205,21 +1208,52 @@
     });
   }
 
+  const VANTAGENS = '<ul class="vantagens">' + [
+    "<b>6 meses à frente:</b> veja em qual mês o dinheiro vai apertar",
+    "<b>Compra parcelada:</b> teste as parcelas antes de passar o cartão",
+    "<b>Plano de dívidas:</b> qual pagar primeiro e quando você se livra",
+    "<b>Várias metas:</b> quantos guarda-chuvas quiser (no grátis é 1)",
+    "<b>Resumo do mês:</b> para onde o dinheiro foi, com planilha para baixar",
+    "<b>Visual exclusivo:</b> temas do céu e o brilho Galáxia no seu Nuvi"
+  ].map((t) => "<li>" + t + "</li>").join("") + "</ul>";
+
+  // Premium novo (dado no painel depois do pagamento, ou de presente): comemora uma vez
+  let esperaPremium = null;
+  function celebrarPremium() {
+    clearTimeout(esperaPremium);
+    if (!token || !dados || !premium() || fimPremium() <= (Date.parse(dados.vistos.premiumAte || "") || 0)) return;
+    if ($("#q-premium")) N.folha.fechar(true);   // a oferta aberta já não faz sentido
+    if (!$("#palco") || $(".fundo-folha") || mostrandoMedalha) { esperaPremium = setTimeout(celebrarPremium, 900); return; }
+    dados.vistos.premiumAte = sessao.premium_ate; salvar(); pintar();
+    N.folha.abrir("Chegou Premium ⭐",
+      '<div class="premium-topo"><div class="nuvi-veredito" id="pr-nuvi"></div></div>' +
+      '<p class="situacao">Seu Nuvi é Premium até <b>' + dataFim() + "</b>. Sem cobrança automática.</p>" + VANTAGENS +
+      '<button type="button" class="botao largo fechar-premium">Oba!</button>',
+      (m) => {
+        const np = vestir(N.nuvem($("#pr-nuvi", m), { humor: "apaixonado", cena: false }));
+        setTimeout(() => np.efeito("coracoes"), 250);
+        $(".fechar-premium", m).onclick = () => N.folha.fechar();
+      });
+    N.som.tocar("festa"); N.som.vibrar([30, 60, 30, 60, 60]); N.confete(110); reagir("amor");
+  }
+
   function folhaPremium() {
     evento("abriu_premium");
     const ativo = premium(), vencido = venceu();
     if (!ativo && !vencido && !sessao.premium_liberado) return N.folha.abrir("Premium", "<p>Ainda não está disponível. Quando abrir, avisamos aqui.</p>");
-    // renovação e adesão são sempre pelo WhatsApp: ninguém é cobrado automaticamente
-    const zap = N.zap(ativo || vencido ? N.cfg.mensagemRenovar : N.cfg.mensagemPremium);
+    // renovação e adesão são sempre pelo WhatsApp: ninguém é cobrado automaticamente.
+    // O código do Nuvi vai na mensagem para o painel saber em qual Nuvi ativar.
+    const quem = sessao.codigo ? "\n\nCódigo do meu Nuvi: " + sessao.codigo + (sessao.perfil ? " (" + sessao.perfil.apelido + ")" : "") : "";
+    const zap = N.zap((ativo || vencido ? N.cfg.mensagemRenovar : N.cfg.mensagemPremium) + quem);
     N.folha.abrir("Nuvi Premium",
       '<div class="premium-topo"><div class="nuvi-veredito" id="pr-nuvi"></div></div>' +
-      (ativo ? '<p class="situacao">Ativo até <b>' + dataFim() + "</b>. Um novo código soma mais um mês.</p>" :
-        (vencido ? '<p class="situacao">Venceu em <b>' + dataFim() + "</b>.</p>" : "") +
-        '<ul class="vantagens"><li>Previsão de 6 meses, com mês a mês</li><li>Simular compra parcelada</li><li>Plano para quitar dívidas</li><li>Quantos guarda-chuvas quiser</li><li>Resumo do mês e planilha para baixar</li><li>Temas do céu e o brilho Galáxia para o seu Nuvi</li></ul>') +
+      (ativo ? '<p class="situacao">Ativo até <b>' + dataFim() + "</b>. Renovando antes, o mês novo soma ao que ainda resta.</p>" :
+        (vencido ? '<p class="situacao">Venceu em <b>' + dataFim() + "</b>.</p>" : "") + VANTAGENS) +
       '<div><p class="preco">R$ ' + esc(sessao.preco) + "<small> por mês</small></p>" +
       '<p class="suave">Sem cobrança automática. Você renova só se quiser.</p></div>' +
       '<a class="botao largo" id="q-premium" target="_blank" rel="noopener" href="' + esc(zap) + '">' + (ativo || vencido ? "Renovar pelo WhatsApp" : "Quero o Premium") + "</a>" +
-      '<label class="campo"><span>Já tem um código?</span><input class="entrada" id="cod" autocapitalize="characters" autocomplete="off" placeholder="NUVI-XXXX-XXXX"></label>' +
+      (sessao.codigo ? '<p class="suave">O código do seu Nuvi (<b>' + esc(sessao.codigo) + "</b>) já vai na mensagem. Depois do pagamento confirmado, o Premium aparece aqui sozinho.</p>" : "") +
+      '<label class="campo"><span>Recebeu um código de Premium?</span><input class="entrada" id="cod" autocapitalize="characters" autocomplete="off" placeholder="NUVI-XXXX-XXXX"></label>' +
       '<p class="erro-campo" id="cod-e" role="alert"></p><button type="button" class="botao largo claro" id="cod-ok" data-som="nao">Ativar com o código</button>',
       (m) => {
         const np = vestir(N.nuvem($("#pr-nuvi", m), { humor: "apaixonado", cena: false }));
@@ -1234,6 +1268,7 @@
             const r = await N.api.resgatar(token, c);
             if (!r.ok) { $("#cod-e", m).textContent = r.motivo === "espera" ? "Muitas tentativas. Espere 15 minutos." : "Código não reconhecido ou já usado."; N.som.tocar("erro"); return; }
             sessao.premium = true; sessao.premium_ate = r.premium_ate; N.guarda.por(K.sessao, sessao);
+            dados.vistos.premiumAte = r.premium_ate; salvar();   // já comemora aqui, não repete
             N.folha.fechar(); N.som.tocar("festa"); N.som.vibrar([30, 60, 30, 60, 60]); pintar(); reagir("amor"); N.confete(70);
             N.aviso("Premium ativo até " + dataFim() + ".");
           } catch (e) { $("#cod-e", m).textContent = "Sem conexão agora. Tente de novo."; }
@@ -1436,6 +1471,7 @@
     N.guarda.por(K.sessao, sessao);
     pintarChip();
     if (novas.length && $("#palco")) setTimeout(() => celebrarMedalhas(novas), 1600);
+    setTimeout(celebrarPremium, 1200);
     return true;
   }
 
@@ -1450,7 +1486,10 @@
     if (document.visibilityState !== "visible") { ultimaVez = Date.now(); return; }
     if (!token || !dados || !dados.configurado || !$("#folha")) return;
     if (M.hoje() !== hoje) { hoje = M.hoje(); verDia(); pintar(); }
-    if (Date.now() - ultimaVez > 30 * 60000) revalidar();
+    const fora = Date.now() - ultimaVez;
+    if (fora > 30 * 60000) revalidar();
+    // voltou do WhatsApp: vê se o Premium já chegou (sem contar como um novo acesso)
+    else if (fora > 10000) atualizarSessao(false).then((ok) => { if (ok && !$(".fundo-folha")) pintar(); }).catch(() => {});
   });
 
   // o dia virou com o app aberto na tela

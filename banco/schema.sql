@@ -23,6 +23,27 @@ create table if not exists nuvi.config (
   valor jsonb not null
 );
 
+-- Código curto de cada Nuvi (ex.: NV-7K3P2Q). Serve só para o painel saber qual é qual na hora de
+-- ativar o Premium: não dá acesso a nada.
+create or replace function nuvi.novo_codigo() returns text
+language plpgsql volatile set search_path = '' as $$
+declare
+  letras constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  bytes bytea;
+  c text;
+  j int;
+begin
+  loop
+    bytes := extensions.gen_random_bytes(6);
+    c := 'NV-';
+    for j in 0..5 loop
+      c := c || substr(letras, 1 + (get_byte(bytes, j) % length(letras)), 1);
+    end loop;
+    exit when not exists (select 1 from nuvi.pessoas where codigo = c);
+  end loop;
+  return c;
+end $$;
+
 create table if not exists nuvi.pessoas (
   id uuid primary key default gen_random_uuid(),
   token_hash text unique not null,
@@ -30,7 +51,9 @@ create table if not exists nuvi.pessoas (
   vista_em timestamptz not null default now(),
   premium_ate timestamptz,           -- Premium é mensal: vale até esta data (vazio = nunca foi)
   origem text not null default 'palavra',
-  moderada boolean not null default false   -- a moderação escondeu o Nuvi desta pessoa na comunidade
+  moderada boolean not null default false,  -- a moderação escondeu o Nuvi desta pessoa na comunidade
+  codigo text not null unique default nuvi.novo_codigo(),
+  meses_painel int not null default 0       -- meses de Premium dados direto pelo painel
 );
 alter table nuvi.pessoas add column if not exists moderada boolean not null default false;
 
@@ -173,7 +196,7 @@ alter table nuvi.vitorias enable row level security;
 
 insert into nuvi.config (chave, valor) values
   ('premium_liberado', 'false'::jsonb),
-  ('preco', '"14,99"'::jsonb),
+  ('preco', '"14,90"'::jsonb),
   ('recado', '""'::jsonb),
   ('link_grupo', '""'::jsonb),
   ('fundadores', '0'::jsonb)
@@ -574,6 +597,7 @@ begin
   end if;
   return jsonb_build_object(
     'ok', true,
+    'codigo', (select codigo from nuvi.pessoas where id = v_id),
     'conquistas', nuvi.conquistas(v_id),
     'novas', v_novas,
     'perfil', nuvi.perfil_de(v_id),
@@ -1043,26 +1067,59 @@ begin
   return jsonb_build_object('ok', true, 'codigos', to_jsonb(saida));
 end $$;
 
--- Moderação da comunidade: o painel vê os perfis públicos e pode esconder, mostrar de novo ou remover.
-create or replace function public.nuvi_admin_perfis(p_token text, p_pagina int default 1, p_busca text default '') returns jsonb
+-- Lista de todos os Nuvis cadastrados, para o painel: código, nome do Nuvi (se tiver), medalhas, entrada,
+-- último acesso e Premium. Nunca nomes de pessoas nem valores (o banco nem os tem).
+create or replace function public.nuvi_admin_nuvis(p_token text, p_pagina int default 1, p_busca text default '') returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare
-  v_pag int := greatest(1, least(coalesce(p_pagina, 1), 500));
-  v_busca text := nuvi.chave_apelido(left(coalesce(p_busca, ''), 40));
+  c_por constant int := 30;
+  v_pag int := greatest(1, least(coalesce(p_pagina, 1), 1000));
+  v_nome text := nuvi.chave_apelido(left(coalesce(p_busca, ''), 40));
+  v_cod text := upper(regexp_replace(left(coalesce(p_busca, ''), 40), '[^A-Za-z0-9]', '', 'g'));
+  r jsonb;
 begin
   if not nuvi.eh_admin(p_token) then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
-  return jsonb_build_object('ok', true, 'pagina', v_pag,
-    'total', (select count(*) from nuvi.perfis where v_busca = '' or apelido_chave like '%' || v_busca || '%'),
-    'itens', coalesce((select jsonb_agg(x order by x.ordem) from (
-        select p.id_publico as id, p.apelido, p.oculto, nuvi.visual_limpo(p.pessoa, p.visual) as visual,
-               (select count(*) from nuvi.medalhas m where m.pessoa = p.pessoa) as medalhas,
-               row_number() over (order by p.oculto desc, p.apelido_chave) as ordem
-          from nuvi.perfis p
-         where v_busca = '' or p.apelido_chave like '%' || v_busca || '%'
-         order by p.oculto desc, p.apelido_chave
-         offset (v_pag - 1) * 50 limit 50) x), '[]'::jsonb));
+  with achados as (
+    select n.id, n.codigo, n.criada_em, n.vista_em, n.premium_ate, n.meses_painel, p.id_publico, p.apelido, p.oculto, p.visual
+      from nuvi.pessoas n left join nuvi.perfis p on p.pessoa = n.id
+     where v_nome = ''
+        or p.apelido_chave like '%' || v_nome || '%'
+        -- só procura por código com 4 letras ou mais, para um nome curto não trazer códigos por acaso
+        or (length(v_cod) >= 4 and replace(n.codigo, '-', '') like '%' || v_cod || '%')
+  )
+  select jsonb_build_object('ok', true, 'pagina', v_pag, 'por_pagina', c_por,
+    'total', (select count(*) from achados),
+    'itens', coalesce((select jsonb_agg(to_jsonb(x) - 'ordem' order by x.ordem) from (
+        select a.codigo, a.id_publico as id, a.apelido, coalesce(a.oculto, false) as oculto,
+               case when a.apelido is null then '{}'::jsonb else nuvi.visual_limpo(a.id, a.visual) end as visual,
+               (select count(*) from nuvi.medalhas m where m.pessoa = a.id) as medalhas,
+               (select f.numero from nuvi.fundadores f where f.pessoa = a.id) as fundador,
+               a.criada_em as entrou, a.vista_em as visto, a.premium_ate,
+               coalesce(a.premium_ate > now(), false) as premium, a.meses_painel,
+               row_number() over (order by a.criada_em desc, a.codigo) as ordem
+          from achados a
+         order by a.criada_em desc, a.codigo
+         offset (v_pag - 1) * c_por limit c_por) x), '[]'::jsonb))
+    into r;
+  return r;
 end $$;
 
+-- Presente (ou pagamento confirmado): soma 1 mês de Premium direto no Nuvi, sem código.
+create or replace function public.nuvi_admin_presentear(p_token text, p_codigo text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare v_ate timestamptz;
+begin
+  if not nuvi.eh_admin(p_token) then return jsonb_build_object('ok', false, 'motivo', 'sessao'); end if;
+  update nuvi.pessoas
+     set premium_ate = greatest(coalesce(premium_ate, now()), now()) + interval '1 month',
+         meses_painel = meses_painel + 1
+   where codigo = upper(trim(coalesce(p_codigo, '')))
+   returning premium_ate into v_ate;
+  if v_ate is null then return jsonb_build_object('ok', false, 'motivo', 'nuvi'); end if;
+  return jsonb_build_object('ok', true, 'premium_ate', v_ate);
+end $$;
+
+-- Moderação da comunidade: o painel pode esconder, mostrar de novo ou remover um perfil público.
 create or replace function public.nuvi_admin_moderar(p_token text, p_perfil uuid, p_acao text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare v nuvi.perfis;

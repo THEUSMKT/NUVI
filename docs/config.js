@@ -8,7 +8,7 @@ window.NUVI_CONFIG = {
   mensagemAprovado: "Oi, Mateus! Fui aprovado(a) para usar o Nuvi e quero meu link ☁️",
   mensagemPremium: "Oi, Mateus! Quero evoluir meu Nuvi para o Premium ⭐",
   mensagemRenovar: "Oi, Mateus! Quero renovar meu Nuvi Premium ⭐",
-  preco: "14,99",               // preço por mês mostrado na página do anúncio (o do app se muda no painel)
+  preco: "14,90",               // preço por mês mostrado na página do anúncio (o do app se muda no painel)
 
   metaPixel: "",                // opcional: ID do Pixel da Meta (só carrega se o visitante aceitar)
 
