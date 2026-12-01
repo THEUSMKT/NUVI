@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nuvi, a previsão do seu dinheiro</title>
+<meta name="description" content="Veja quanto dá pra gastar hoje e saiba antes se as contas vão apertar. Descubra se você pode ter acesso.">
+<meta name="theme-color" content="#0f1c42">
+<meta property="og:title" content="Nuvi, a previsão do tempo do dinheiro">
+<meta property="og:description" content="Descubra em 4 perguntas se você pode ter acesso.">
+<link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icone-192.png">
+<link rel="preload" as="image" href="img/nuvi-sol.webp">
+<link rel="stylesheet" href="assets/fonte.css">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/landing.css">
+</head>
+<body class="pg-captacao">
+<div class="faixa-demo" id="faixa-demo" hidden>Modo demonstração: nada é enviado a servidor.</div>
+
+<header class="ceu topo-ceu" id="topo" data-clima="sol">
+  <nav class="larg barra-topo" aria-label="Topo">
+    <span class="logo"><svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101a38"/><path d="M10.500 21.500a4.500 4.500 0 0 1-.4-8.98A6.500 6.500 0 0 1 22.600 11.900a4.800 4.800 0 0 1-.6 9.600z" fill="#fff"/><rect x="8" y="24" width="16" height="2.400" rx="1.200" fill="#ff1f8f"/></svg>Nuvi</span>
+    <div class="barra-acoes">
+      <button type="button" class="botao-som" id="botao-som" aria-pressed="true" data-som="nao">Som ligado</button>
+      <a class="entrar" href="app/">Já tenho acesso</a>
+    </div>
+  </nav>
+  <div class="larg heroi">
+    <div class="chamada">
+      <h1>A previsão do tempo do seu dinheiro</h1>
+      <p>O Nuvi calcula quanto dá para gastar por dia e avisa com antecedência quando as contas vão apertar antes do próximo pagamento.</p>
+      <a class="botao" href="#acesso" id="ir-acesso">Descobrir se posso ter acesso</a>
+      <p class="garantias">4 perguntas rápidas. Não pede CPF nem senha de banco.</p>
+    </div>
+    <div class="vitrine">
+      <div class="nuvi-heroi" id="nuvi-heroi"></div>
+      <div class="demo">
+        <div class="demo-topo"><p class="clima-nome" id="exemplo-clima">Céu aberto</p><span>Exemplo</span></div>
+        <p class="exemplo-valor" id="exemplo-valor">R$ 62,00</p>
+        <p class="exemplo-legenda" id="exemplo-legenda">livres por dia até o salário</p>
+        <label class="controle" for="exemplo">
+          <span>Arraste para comprar um tênis de <b id="exemplo-compra" style="white-space:nowrap">R$&nbsp;0</b></span>
+          <input type="range" id="exemplo" min="0" max="800" step="20" value="0">
+        </label>
+      </div>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section class="larg secao sobre">
+    <div class="abertura">
+      <h2>Menos planilha. Mais clareza.</h2>
+      <p>Você anota uma vez quando o dinheiro entra e quais contas vêm por aí. O Nuvi refaz a conta todos os dias e mostra o resultado como um céu: aberto, nublado, com chuva ou com temporal.</p>
+    </div>
+    <ul class="recursos">
+      <li>
+        <div class="amostra" aria-hidden="true">
+          <div class="mini-cartao"><small>Disponível para gastar hoje</small><strong>R$ 67,44</strong><span class="etiqueta boa">Céu aberto</span></div>
+        </div>
+        <h3>Quanto dá para gastar hoje</h3>
+        <p>Um número só, já descontando o que ainda vai vencer.</p>
+      </li>
+      <li>
+        <div class="amostra" aria-hidden="true">
+          <div class="mini-cartao lista-mini">
+            <p><span>Aluguel<small>vence sábado</small></span><b>R$ 900,00</b></p>
+            <p><span>Luz<small>vence segunda</small></span><b>R$ 145,00</b></p>
+            <p><span>Parcela 3/10<small>vence dia 14</small></span><b>R$ 89,90</b></p>
+          </div>
+        </div>
+        <h3>Contas e parcelas no radar</h3>
+        <p>O que está atrasado, o que vence agora e o que vem depois.</p>
+      </li>
+      <li>
+        <div class="amostra escura" aria-hidden="true">
+          <img src="img/nuvi-tempestade.webp" alt="" width="840" height="464" loading="lazy">
+          <div class="mini-alerta"><b>Temporal à frente</b><span>Nesse ritmo o dinheiro acaba no dia 17.</span></div>
+        </div>
+        <h3>Aviso antes do temporal</h3>
+        <p>Se o dinheiro for acabar antes do salário, você vê o dia com antecedência.</p>
+      </li>
+    </ul>
+    <p class="nota"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6.500 11h11a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1h-11a1 1 0 0 1-1-1v-7a1 1 0 0 1 1-1zM8.500 11V8a3.500 3.500 0 0 1 7 0v3"/></svg><span><b>Seus valores ficam no seu aparelho.</b> Os valores que você anota não são enviados ao servidor.</span></p>
+  </section>
+
+  <section class="acesso" id="acesso">
+    <div class="larg estreita">
+      <h2 class="destaque">Descubra agora se você pode ter acesso ou não</h2>
+      <p class="destaque-sub">São só 4 perguntas. Leva menos de 1 minuto.</p>
+      <div class="caixa" id="caixa">
+        <div id="passo-inicio">
+          <div class="nuvi-mini" id="nuvi-quiz"></div>
+          <p class="grande">Veja se o seu perfil combina com o Nuvi</p>
+          <label class="aceite"><input type="checkbox" id="aceite"> <span>Tenho 18 anos ou mais e aceito o <a href="privacidade/" target="_blank" rel="noopener" id="link-privacidade">aviso de privacidade</a>.</span></label>
+          <p class="erro-campo" id="erro-aceite" role="alert"></p>
+          <button type="button" class="botao largo" id="comecar">Começar</button>
+        </div>
+        <div id="passo-pergunta" hidden>
+          <div class="andamento" id="andamento" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+          <p class="contagem" id="contagem"></p>
+          <h3 class="pergunta" id="pergunta" tabindex="-1"></h3>
+          <div class="respostas" id="respostas"></div>
+          <button type="button" class="elo" id="voltar" data-som="apagar">Voltar</button>
+        </div>
+        <div id="passo-resultado" hidden aria-live="polite"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="larg secao como">
+    <h2>Como o acesso funciona</h2>
+    <ol>
+      <li><h3>Responda</h3><p>São 4 perguntas sobre o seu momento.</p></li>
+      <li><h3>Fale no WhatsApp</h3><p>Se for aprovado, toque no botão e envie a mensagem que já vai pronta.</p></li>
+      <li><h3>Entre no Nuvi</h3><p>Você recebe o seu link de acesso na resposta.</p></li>
+    </ol>
+  </section>
+</main>
+
+<footer class="rodape">
+  <div class="larg">
+    <span class="logo"><svg class="marca-simbolo" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#101a38"/><path d="M10.500 21.500a4.500 4.500 0 0 1-.4-8.98A6.500 6.500 0 0 1 22.600 11.900a4.800 4.800 0 0 1-.6 9.600z" fill="#fff"/><rect x="8" y="24" width="16" height="2.400" rx="1.200" fill="#ff1f8f"/></svg>Nuvi</span>
+    <p>O acesso é grátis para quem for aprovado. Depois pode ser oferecida uma versão Premium opcional por R$&nbsp;<span id="preco">14,99</span> por mês, sem cobrança automática. Só paga quem quiser.</p>
+    <p>O Nuvi ajuda a organizar. Não é banco, não faz empréstimo e não dá consultoria financeira.</p>
+    <p><a href="privacidade/" target="_blank" rel="noopener">Aviso de privacidade</a></p>
+  </div>
+</footer>
+
+<div class="consentimento" id="consentimento" hidden>
+  <p>Podemos usar o Pixel da Meta para medir os anúncios?</p>
+  <button type="button" class="botao mini" id="pixel-sim">Pode</button>
+  <button type="button" class="botao mini claro" id="pixel-nao">Não</button>
+</div>
+
+<script src="config.js"></script>
+<script src="assets/util.js"></script>
+<script src="assets/som.js"></script>
+<script src="assets/nuvem.js"></script>
+<script src="assets/motor.js"></script>
+<script src="assets/api.js"></script>
+<script src="assets/landing.js"></script>
+</body>
+</html>

@@ -1,0 +1,180 @@
+/* Nuvi · base do desenho: superfícies claras e frias, linhas finas, um rosa choque para a ação
+   e um céu de tempestade realista onde mora a nuvem. */
+:root {
+  color-scheme: light;
+  --noite: #101a38;
+  --tempestade: #1d2a4d;
+  --tinta: #131a2e;
+  --chumbo: #566079;
+  --garoa: #8a93a8;
+  --linha: #e4e7ee;
+  --linha-forte: #d0d5e0;
+  --nevoa: #f4f5f8;
+  --branco: #ffffff;
+  --rosa: #ff1f8f;
+  --rosa-botao: #d60b70;
+  --rosa-forte: #b80960;
+  --rosa-fundo: #fdebf4;
+  --sol: #ffd166;
+  --menta: #0b7455;
+  --menta-fundo: #e5f4ee;
+  --ambar: #8a5200;
+  --ambar-fundo: #fcf1da;
+  --alerta: #b3162f;
+  --alerta-fundo: #fcebee;
+  --raio-p: 8px;
+  --raio: 10px;
+  --raio-g: 14px;
+  --sombra: 0 1px 2px rgb(16 26 56 / .05), 0 16px 40px -20px rgb(16 26 56 / .28);
+  --fonte: "Nuvi Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --titulo: "Nuvi Display", "Nuvi Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  font-family: var(--fonte);
+  background: var(--nevoa);
+  color: var(--tinta);
+  line-height: 1.5;
+  letter-spacing: -0.006em;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+}
+h1, h2, h3 { font-family: var(--titulo); font-weight: 600; line-height: 1.2; letter-spacing: -0.018em; text-wrap: balance; }
+h1 { letter-spacing: -0.026em; }
+h2 { font-size: 1.25rem; }
+h3 { font-size: 1rem; letter-spacing: -0.01em; }
+b, strong { font-weight: 600; }
+p { text-wrap: pretty; }
+a { color: var(--rosa-botao); }
+button, input, textarea, select { font: inherit; color: inherit; letter-spacing: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--rosa); outline-offset: 2px; }
+[hidden] { display: none !important; }
+.so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* marca */
+.logo { display: inline-flex; align-items: center; gap: 9px; font-family: var(--titulo); font-weight: 700; font-size: 1.25rem; letter-spacing: -0.03em; line-height: 1; }
+.marca-simbolo { width: 30px; height: 30px; flex: none; display: block; }
+.ceu .marca-simbolo rect:first-child, .escuro-fundo .marca-simbolo rect:first-child { fill: #ffffff1f; }
+
+/* botões */
+.botao {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 48px; padding: 11px 20px;
+  border: 1px solid transparent; border-radius: var(--raio);
+  background: var(--rosa-botao); color: var(--branco);
+  font-weight: 600; font-size: 1rem; line-height: 1.25; text-align: center; text-decoration: none;
+  box-shadow: 0 1px 2px rgb(16 26 56 / .16), inset 0 1px 0 rgb(255 255 255 / .14);
+  transition: background-color .15s, border-color .15s, transform .08s;
+  user-select: none;
+}
+.botao:hover { background: var(--rosa-forte); }
+.botao:active { transform: scale(.985); }
+.botao:disabled { opacity: .45; cursor: not-allowed; }
+.botao.claro { background: var(--branco); color: var(--tinta); border-color: var(--linha-forte); box-shadow: 0 1px 2px rgb(16 26 56 / .06); }
+.botao.claro:hover { background: var(--nevoa); }
+.botao.escuro { background: var(--noite); }
+.botao.escuro:hover { background: var(--tempestade); }
+.botao.largo { width: 100%; }
+.botao.mini { min-height: 40px; padding: 7px 14px; font-size: .875rem; border-radius: var(--raio-p); }
+.elo { background: none; border: 0; color: var(--rosa-botao); font-weight: 500; padding: 10px 4px; text-decoration: none; }
+.elo:hover { text-decoration: underline; text-underline-offset: 3px; }
+
+/* campos */
+.campo { display: grid; gap: 6px; text-align: left; }
+.campo > span, .campo > label, legend { font-weight: 500; font-size: .875rem; }
+.entrada {
+  width: 100%; min-height: 48px; padding: 11px 14px;
+  background: var(--branco); color: var(--tinta);
+  border: 1px solid var(--linha-forte); border-radius: var(--raio);
+  box-shadow: 0 1px 2px rgb(16 26 56 / .04);
+  transition: border-color .15s, box-shadow .15s;
+}
+.entrada::placeholder { color: var(--garoa); }
+.entrada:hover { border-color: #b3bacb; }
+.entrada:focus { outline: none; border-color: var(--rosa-botao); box-shadow: 0 0 0 3px rgb(214 11 112 / .16); }
+textarea.entrada { min-height: 104px; resize: vertical; }
+.entrada.grande { min-height: 62px; font-family: var(--titulo); font-size: 1.75rem; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.opcoes { display: flex; flex-wrap: wrap; gap: 8px; border: 0; }
+.opcao {
+  min-height: 42px; padding: 8px 14px;
+  background: var(--branco); border: 1px solid var(--linha-forte); border-radius: var(--raio-p); font-weight: 500; font-size: .9375rem;
+  transition: background-color .15s, border-color .15s, color .15s, transform .08s;
+}
+.opcao:hover { border-color: #a9b1c4; }
+.opcao:active { transform: scale(.97); }
+.opcao[aria-pressed="true"] { background: var(--noite); border-color: var(--noite); color: var(--branco); }
+.erro-campo { color: var(--alerta); font-weight: 500; font-size: .875rem; min-height: 1.5em; }
+
+/* janela que sobe */
+.fundo-folha { position: fixed; inset: 0; z-index: 40; background: rgb(8 12 28 / .56); display: flex; align-items: flex-end; justify-content: center; animation: surgir .18s ease-out; }
+.janela {
+  width: min(480px, 100%); max-height: 92vh; max-height: 92dvh; display: flex; flex-direction: column;
+  background: var(--branco); color: var(--tinta); border-radius: 20px 20px 0 0; box-shadow: 0 -20px 60px -20px rgb(8 12 28 / .45);
+  animation: subir .3s cubic-bezier(.2, .8, .2, 1);
+}
+.janela::before { content: ""; width: 36px; height: 4px; border-radius: 4px; background: var(--linha-forte); margin: 8px auto 0; flex: none; }
+.fundo-folha.parada, .fundo-folha.parada .janela { animation: none; }
+.janela > header { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 20px 12px; border-bottom: 1px solid var(--linha); }
+.janela > header h2 { font-size: 1.125rem; }
+.janela .fechar { flex: none; width: 34px; height: 34px; border-radius: var(--raio-p); border: 0; background: var(--nevoa); color: var(--chumbo); font-size: 1.35rem; line-height: 1; }
+.janela .miolo { overflow-y: auto; padding: 18px 20px calc(24px + env(safe-area-inset-bottom)); display: grid; gap: 14px; }
+@media (min-width: 700px) { .fundo-folha { align-items: center; } .janela { border-radius: 18px; box-shadow: 0 30px 80px -20px rgb(8 12 28 / .5); } .janela::before { display: none; } .janela > header { padding-top: 16px; } }
+@keyframes surgir { from { opacity: 0; } }
+@keyframes subir { from { transform: translateY(32px); opacity: .6; } }
+
+#avisos { position: fixed; z-index: 60; left: 0; right: 0; bottom: calc(92px + env(safe-area-inset-bottom)); display: flex; justify-content: center; padding: 0 16px; pointer-events: none; }
+.aviso {
+  pointer-events: auto; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; max-width: 440px;
+  padding: 12px 16px; border-radius: var(--raio); background: var(--noite); color: var(--branco); font-weight: 500; font-size: .9rem;
+  box-shadow: 0 16px 40px -12px rgb(8 12 28 / .55); animation: subir .3s cubic-bezier(.2, .8, .2, 1);
+}
+.aviso button { background: none; border: 0; color: #ff8ac4; font-weight: 600; padding: 6px; }
+
+/* ---------- a nuvem ---------- */
+.nuvem { position: relative; display: block; aspect-ratio: 840 / 464; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.nuvem-corpo { position: absolute; inset: 0; display: block; animation: deriva 11s ease-in-out infinite alternate; }
+.nuvem img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity .6s ease; pointer-events: none; }
+.nuvem[data-ceu="sol"] img[data-c="sol"], .nuvem[data-ceu="nublado"] img[data-c="nublado"],
+.nuvem[data-ceu="chuva"] img[data-c="chuva"], .nuvem[data-ceu="tempestade"] img[data-c="tempestade"] { opacity: 1; }
+.nuvem[data-ceu="tempestade"] .nuvem-corpo { animation: deriva 11s ease-in-out infinite alternate, relampago 5.5s linear infinite; }
+.nuvem-chuva { position: absolute; left: 14%; right: 12%; top: 76%; height: 42%; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity .4s; -webkit-mask-image: linear-gradient(#000 40%, transparent); mask-image: linear-gradient(#000 40%, transparent); }
+.nuvem[data-ceu="chuva"] .nuvem-chuva, .nuvem[data-ceu="tempestade"] .nuvem-chuva { opacity: 1; }
+.nuvem-chuva i { position: absolute; top: -22px; width: 1.5px; border-radius: 2px; background: linear-gradient(transparent, rgb(190 208 255 / .85)); transform: rotate(9deg); animation: chover .85s linear infinite; }
+.nuvem.pulso { animation: pulso .5s ease-out; }
+@keyframes deriva { from { transform: translate3d(-1.2%, 0, 0); } to { transform: translate3d(1.2%, -2.5%, 0); } }
+@keyframes chover { to { translate: -12px 90px; } }
+@keyframes relampago { 0%, 90%, 93.500%, 97%, 100% { filter: none; } 91% { filter: brightness(1.8) saturate(.7); } 95% { filter: brightness(1.45); } }
+@keyframes pulso { 40% { transform: scale(1.045); } }
+
+/* ---------- céus ---------- */
+@property --c1 { syntax: "<color>"; inherits: false; initial-value: #0f1c42; }
+@property --c2 { syntax: "<color>"; inherits: false; initial-value: #26427f; }
+@property --c3 { syntax: "<color>"; inherits: false; initial-value: #55649f; }
+@property --luz { syntax: "<color>"; inherits: false; initial-value: rgba(255, 31, 143, .34); }
+.ceu {
+  --c1: #0f1c42; --c2: #26427f; --c3: #55649f; --luz: rgba(255, 31, 143, .34);
+  position: relative; color: var(--branco); isolation: isolate;
+  background: radial-gradient(130% 70% at 82% 104%, var(--luz), transparent 62%), linear-gradient(178deg, var(--c1), var(--c2) 56%, var(--c3));
+  transition: --c1 .7s, --c2 .7s, --c3 .7s, --luz .7s;
+}
+[data-clima="sol"] .ceu, .ceu.ceu[data-clima="sol"] { --c1: #0f1c42; --c2: #26427f; --c3: #55649f; --luz: rgba(255, 31, 143, .34); }
+[data-clima="nublado"] .ceu, .ceu.ceu[data-clima="nublado"] { --c1: #151b30; --c2: #333d5a; --c3: #565f7c; --luz: rgba(255, 31, 143, .18); }
+[data-clima="chuva"] .ceu, .ceu.ceu[data-clima="chuva"] { --c1: #0f1424; --c2: #232c46; --c3: #3e4862; --luz: rgba(255, 31, 143, .14); }
+[data-clima="tempestade"] .ceu, .ceu.ceu[data-clima="tempestade"] { --c1: #070a14; --c2: #141a30; --c3: #292f4a; --luz: rgba(255, 31, 143, .22); }
+
+/* ponto colorido que acompanha o nome do céu */
+.clima-nome::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 8px; vertical-align: 1px; background: #5fe3b4; box-shadow: 0 0 0 3px rgb(95 227 180 / .2); }
+[data-clima="nublado"] .clima-nome::before, .ceu[data-clima="nublado"] .clima-nome::before { background: var(--sol); box-shadow: 0 0 0 3px rgb(255 209 102 / .2); }
+[data-clima="chuva"] .clima-nome::before, .ceu[data-clima="chuva"] .clima-nome::before { background: #ff9f5a; box-shadow: 0 0 0 3px rgb(255 159 90 / .22); }
+[data-clima="tempestade"] .clima-nome::before, .ceu[data-clima="tempestade"] .clima-nome::before { background: #ff5470; box-shadow: 0 0 0 3px rgb(255 84 112 / .25); }
+
+.faixa-demo { background: var(--ambar-fundo); color: #6a3f00; text-align: center; font-size: .75rem; font-weight: 500; padding: 5px 12px; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
+  .nuvem-chuva i { translate: 0 30px; }
+}
