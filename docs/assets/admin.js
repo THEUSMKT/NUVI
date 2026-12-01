@@ -337,7 +337,7 @@
     const link = window.NUVI_LINK_APP || new URL("../app/", location.href).href.split("#")[0];
     const mensagem = (cod) => tipoGerado === "convite"
       ? "Seu acesso ao Nuvi está liberado ☁️\n\nAbra este link e toque em \"Entrar\":\n" + link + "#convite=" + cod + "\n\nO convite é só seu e vale uma vez.\n\nÉ iPhone? Antes de entrar, abra no Safari, toque em Compartilhar > Adicionar à Tela de Início, abra pelo ícone e digite: " + cod
-      : "Pagamento confirmado, obrigado! ⭐\n\nNo Nuvi, toque em Mais, abra o Premium e cole este código:\n" + cod + "\n\nEle soma 1 mês de Premium e vale uma única vez. Não há cobrança automática.";
+      : "Pagamento confirmado, obrigado! ⭐\n\nNo Nuvi, toque em Meu Nuvi, abra o Nuvi Premium e cole este código:\n" + cod + "\n\nEle soma 1 mês de Premium e vale uma única vez. Não há cobrança automática.";
     $$("[data-msg]").forEach((b) => (b.onclick = async () => N.aviso((await N.copiar(mensagem(b.dataset.msg))) ? "Mensagem copiada. Cole no WhatsApp." : "Não consegui copiar.")));
     $$("[data-cod]").forEach((b) => (b.onclick = async () => N.aviso((await N.copiar(b.dataset.cod)) ? "Código copiado." : "Não consegui copiar.")));
 

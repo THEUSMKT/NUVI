@@ -1330,7 +1330,7 @@
     const url = "https://calendar.google.com/calendar/render?action=TEMPLATE&text=" + encodeURIComponent("Conferir a previsão no Nuvi") +
       "&details=" + encodeURIComponent(location.href.split("#")[0]) + "&dates=" + d + "T200000/" + d + "T200500&ctz=America/Sao_Paulo&recur=" + encodeURIComponent("RRULE:FREQ=DAILY");
     const atalho = noIphoneForaDoIcone()
-      ? "No iPhone, um ícone novo na tela inicial começa vazio. Antes de criar, baixe uma cópia em Mais, Meus dados, e peça um novo convite no WhatsApp."
+      ? "No iPhone, um ícone novo na tela inicial começa vazio. Antes de criar, baixe uma cópia em Meu Nuvi, Meus dados, e peça um novo convite no WhatsApp."
       : 'Para abrir o Nuvi como aplicativo, use "Adicionar à tela inicial" no menu do navegador.';
     N.folha.abrir("Lembrete diário", '<p>Cria um aviso todo dia às 20h na Agenda Google. Você pode mudar o horário lá.</p><a class="botao largo" id="lemb" target="_blank" rel="noopener" href="' + esc(url) + '">Colocar na agenda</a><p class="suave">' + atalho + "</p>", (m) => ($("#lemb", m).onclick = () => evento("lembrete")));
   }
