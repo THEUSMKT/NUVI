@@ -1,0 +1,17 @@
+{
+  "name": "Nuvi · a previsão do tempo do seu dinheiro",
+  "short_name": "Nuvi",
+  "lang": "pt-BR",
+  "id": "./app/",
+  "start_url": "./app/",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0a0e2b",
+  "theme_color": "#0a0e2b",
+  "icons": [
+    { "src": "icons/icone-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icone-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
