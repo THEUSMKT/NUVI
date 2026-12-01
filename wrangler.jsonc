@@ -1,0 +1,6 @@
+// Publicação na Cloudflare (plano gratuito): só os arquivos da pasta docs/ vão para o ar.
+{
+  "name": "nuvi",
+  "compatibility_date": "2026-11-30",
+  "assets": { "directory": "./docs" }
+}
