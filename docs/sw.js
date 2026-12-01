@@ -1,5 +1,5 @@
 /* Permite abrir o Nuvi sem internet. Tenta a rede primeiro, para atualizações chegarem na hora. */
-const CAIXA = "nuvi-8";
+const CAIXA = "nuvi-9";
 const BASICO = [
   "app/", "config.js", "manifest.webmanifest", "icons/icone-192.png", "icons/favicon.svg",
   "img/nuvi-corpo.webp", "img/nuvi-pata-e.webp", "img/nuvi-pata-d.webp", "img/nuvi-inteiro.webp",

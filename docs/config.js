@@ -1,8 +1,8 @@
 // Nuvi · configurações. Este é o único arquivo que você precisa editar para colocar no ar.
 window.NUVI_CONFIG = {
-  // Preencha com os dados do projeto Supabase. Vazios = MODO DEMONSTRAÇÃO (nada sai do aparelho).
-  supabaseUrl: "",
-  supabaseChave: "",            // chave publicável / anon (pode ficar no site). NUNCA a service_role.
+  // Banco do Nuvi no Supabase. Vazios = MODO DEMONSTRAÇÃO (nada sai do aparelho).
+  supabaseUrl: "https://nfyapvvhprqwxzgfkdim.supabase.co",
+  supabaseChave: "sb_publishable_plKiGgtL2jU_RDjWnWzhOA_U356coEh",   // chave publicável (pode ficar no site). NUNCA a service_role.
 
   whatsapp: "5551981947979",    // DDI + DDD + número, só dígitos
   mensagemAprovado: "Oi, Mateus! Fui aprovado(a) para usar o Nuvi e quero meu link ☁️",

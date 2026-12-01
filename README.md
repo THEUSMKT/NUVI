@@ -14,14 +14,16 @@ A previsão do tempo do seu dinheiro: um mini-app que calcula quanto dá para ga
 ## Ver no computador
 
 ```bash
-python3 -m http.server 8765 -d docs
+python3 testes/demo.py
 ```
 
-Abra `http://localhost:8765`. Com `docs/config.js` sem os dados do Supabase, o site roda em **modo demonstração**: nada sai do aparelho. A página do anúncio fica na raiz e o sisteminha em `app/`; uma não leva à outra.
+Abra `http://localhost:8765`. Esse servidor liga o **modo demonstração** mesmo com o `docs/config.js` já preenchido: nada sai do aparelho e o banco de verdade não é tocado. A página do anúncio fica na raiz e o sisteminha em `app/`; uma não leva à outra.
 
 No sisteminha há **uma porta só**: `nuvem` entra como jogadora e `tempestade-demo` abre o painel (essas duas valem só na demonstração). O painel não tem tela de entrada própria: quem abre `admin/` sem acesso vê apenas a porta do Nuvi.
 
 ## Colocar no ar de verdade
+
+O banco já está criado e o `docs/config.js` já aponta para ele; faltam o passo 2 (palavras-chave) e o 4 (hospedagem). Os passos completos, para o caso de recomeçar do zero:
 
 1. No Supabase, abra o **SQL Editor** de um projeto novo e rode todo o `banco/schema.sql`.
 2. Ainda no SQL Editor, crie as duas palavras-chave (troque pelos seus textos). Maiúsculas e minúsculas não fazem diferença, e a do painel precisa de pelo menos 12 caracteres, porque é digitada na mesma porta de todo mundo:
@@ -58,7 +60,8 @@ Cada Nuvi tem um código curto (`NV-XXXXXX`), que aparece em Meu Nuvi e vai junt
 ```bash
 node --test testes/motor.test.js                 # contas do app
 bash testes/banco.sh && python3 testes/banco_regras.py   # regras do banco (Postgres local)
-python3 testes/fumaca.py                         # telas (com o servidor da porta 8765 ligado)
+python3 testes/demo.py                           # site em modo demonstração na porta 8765 (deixe ligado)
+python3 testes/fumaca.py                         # telas, em outro terminal
 bash testes/banco.sh && python3 testes/ponte.py   # banco local na porta 8766 (deixe ligado)
 python3 testes/ponta_a_ponta.py                  # fluxo completo, em outro terminal
 ```
